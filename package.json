@@ -1,0 +1,10 @@
+{
+  "name": "kashin-diagram-editor",
+  "private": true,
+  "workspaces": ["apps/*"],
+  "scripts": {
+    "dev": "npm run dev --workspace @kashin/web",
+    "dev:api": "npm run start:dev --workspace @kashin/api",
+    "build": "npm run build --workspace @kashin/api && npm run build --workspace @kashin/web"
+  }
+}
