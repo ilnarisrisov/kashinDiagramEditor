@@ -1,7 +1,19 @@
+import { existsSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
+  define: {
+    __WINDOWS_INSTALLER__: JSON.stringify(mode !== 'desktop' && existsSync('public/downloads/Kashin-x64.msi')
+      ? '/downloads/Kashin-x64.msi' : null),
+  },
+  publicDir: mode === 'desktop' ? false : 'public',
+  build: mode === 'desktop' ? {
+    outDir: 'dist/desktop',
+    rollupOptions: {
+      output: { entryFileNames: 'editor.js', assetFileNames: 'editor.[ext]' },
+    },
+  } : {},
   plugins: [react()],
   server: {
     host: '0.0.0.0',
@@ -13,4 +25,4 @@ export default defineConfig({
       },
     },
   },
-});
+}));

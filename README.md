@@ -96,3 +96,37 @@ apps/
   web/   React + TypeScript + SVG
 docker-compose.yml
 ```
+
+## Автономный редактор для Windows x64
+
+В правом верхнем углу сайта нажмите «Скачать для Windows», запустите
+Kashin-x64.msi и откройте Kashin Diagram Editor через меню «Пуск».
+Установка предназначена для текущего пользователя Windows 10/11 x64.
+Нужны .NET Framework 4.6.2 или новее и Microsoft Edge WebView2 Runtime.
+Если WebView2 отсутствует, заранее установите его с помощью
+[автономного установщика Microsoft для x64](https://developer.microsoft.com/microsoft-edge/webview2/).
+MSI проекта не подписан. Windows может показать предупреждение.
+
+Редактор работает без сервера, Docker и Tailscale. «Сохранить как…» создаёт
+JSON-файл с названием и геометрией диаграммы. «Открыть файл» читает его
+с диска. Размер файла ограничен 16 МБ. Сохраните изменения перед закрытием
+окна или открытием другой диаграммы. Файлы не синхронизируются с сервером.
+Веб-версия по-прежнему использует ID и PostgreSQL.
+
+### Как обновить установщик и сайт
+
+В корне проекта на Windows x64 с Node.js, npm, Windows PowerShell, tar.exe
+и Docker Desktop выполните команды ниже. При первом запуске сборка загружает
+SDK WebView2 и WiX из NuGet, проверяет SHA-256 и сохраняет их в desktop/dist.
+Версия MSI берётся из apps/web/package.json. Увеличивайте её перед выпуском.
+
+```powershell
+npm.cmd ci
+npm.cmd run build:windows
+docker compose -f docker-compose.prod.yml up -d --build --no-deps web
+```
+
+Сборка создаёт apps/web/public/downloads/Kashin-x64.msi. Этот файл не хранится
+в Git. Если его нет при запуске Vite или сборке сайта, кнопка скрыта.
+Для проверки скачивания откройте http://localhost:8080/downloads/Kashin-x64.msi
+на сервере. Обновление настольной версии выполняется запуском нового MSI.
