@@ -1,0 +1,82 @@
+<Include xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Property Id="WIXUI_INSTALLDIR" Value="INSTALLDIR" />
+  <Property Id="WixUI_Mode" Value="InstallDir" />
+  <Property Id="ARPNOMODIFY" Value="1" />
+  <Property Id="STARTMENU" Value="1" Secure="yes" />
+  <Property Id="DESKTOPSHORTCUT" Value="1" Secure="yes" />
+  <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Запустить Kashin Diagram Editor" />
+  <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+  <CustomAction Id="LaunchEditor" FileKey="Exe" ExeCommand="" Execute="immediate" Return="asyncNoWait" Impersonate="yes" />
+
+  <UI Id="KashinWizard">
+    <TextStyle Id="WixUI_Font_Normal" FaceName="Tahoma" Size="8" />
+    <TextStyle Id="WixUI_Font_Bigger" FaceName="Tahoma" Size="12" />
+    <TextStyle Id="WixUI_Font_Title" FaceName="Tahoma" Size="9" Bold="yes" />
+    <Property Id="DefaultUIFont" Value="WixUI_Font_Normal" />
+    <DialogRef Id="ErrorDlg" />
+    <DialogRef Id="FatalError" />
+    <DialogRef Id="FilesInUse" />
+    <DialogRef Id="MsiRMFilesInUse" />
+    <DialogRef Id="PrepareDlg" />
+    <DialogRef Id="ProgressDlg" />
+    <DialogRef Id="ResumeDlg" />
+    <DialogRef Id="UserExit" />
+    <DialogRef Id="WelcomeDlg" />
+    <DialogRef Id="InstallDirDlg" />
+    <DialogRef Id="VerifyReadyDlg" />
+    <DialogRef Id="MaintenanceWelcomeDlg" />
+    <DialogRef Id="MaintenanceTypeDlg" />
+
+    <Dialog Id="ShortcutDlg" Width="370" Height="270" Title="[ProductName] [ProductVersion]">
+      <Control Id="Banner" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="yes" Text="WixUI_Bmp_Banner" />
+      <Control Id="Title" Type="Text" X="15" Y="6" Width="300" Height="17" Transparent="yes" NoPrefix="yes" Text="{\WixUI_Font_Title}Ярлыки и параметры установки" />
+      <Control Id="Description" Type="Text" X="25" Y="23" Width="300" Height="17" Transparent="yes" Text="Выберите, откуда будет удобно запускать редактор." />
+      <Control Id="Line" Type="Line" X="0" Y="44" Width="370" Height="0" />
+      <Control Id="Version" Type="Text" X="23" Y="58" Width="325" Height="15" Text="{\WixUI_Font_Title}Kashin Diagram Editor [ProductVersion]" />
+      <Control Id="Folder" Type="Text" X="23" Y="77" Width="325" Height="35" NoPrefix="yes" Text="Папка установки: [INSTALLDIR]" />
+      <Control Id="Desktop" Type="CheckBox" X="23" Y="115" Width="320" Height="16" Property="DESKTOPSHORTCUT" CheckBoxValue="1" Text="Создать ярлык на рабочем столе" />
+      <Control Id="Menu" Type="CheckBox" X="23" Y="138" Width="320" Height="16" Property="STARTMENU" CheckBoxValue="1" Text="Добавить ярлык в меню «Пуск»" />
+      <Control Id="Upgrade" Type="Text" X="23" Y="169" Width="323" Height="30" Hidden="yes" Text="Найдена предыдущая версия. Мастер обновит редактор. Перед продолжением закройте его окно.">
+        <Condition Action="show">WIX_UPGRADE_DETECTED</Condition>
+      </Control>
+      <Control Id="Requirements" Type="Text" X="23" Y="203" Width="323" Height="24" Text="Для запуска редактора требуется Microsoft Edge WebView2 Runtime." />
+      <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+      <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="Назад">
+        <Publish Event="NewDialog" Value="InstallDirDlg">1</Publish>
+      </Control>
+      <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="Далее">
+        <Publish Event="AddLocal" Value="StartFeature" Order="1">STARTMENU</Publish>
+        <Publish Event="Remove" Value="StartFeature" Order="2">NOT STARTMENU</Publish>
+        <Publish Event="AddLocal" Value="DesktopFeature" Order="3">DESKTOPSHORTCUT</Publish>
+        <Publish Event="Remove" Value="DesktopFeature" Order="4">NOT DESKTOPSHORTCUT</Publish>
+        <Publish Event="NewDialog" Value="VerifyReadyDlg" Order="5">1</Publish>
+      </Control>
+      <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="Отмена">
+        <Publish Event="SpawnDialog" Value="CancelDlg">1</Publish>
+      </Control>
+    </Dialog>
+
+    <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="InstallDirDlg">NOT Installed</Publish>
+    <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="VerifyReadyDlg">Installed AND PATCH</Publish>
+    <Publish Dialog="InstallDirDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg">1</Publish>
+    <Publish Dialog="InstallDirDlg" Control="Next" Event="SetTargetPath" Value="[WIXUI_INSTALLDIR]" Order="1">1</Publish>
+    <Publish Dialog="InstallDirDlg" Control="Next" Event="DoAction" Value="WixUIValidatePath" Order="2">1</Publish>
+    <Publish Dialog="InstallDirDlg" Control="Next" Event="SpawnDialog" Value="InvalidDirDlg" Order="3">WIXUI_INSTALLDIR_VALID &lt;&gt; "1"</Publish>
+    <Publish Dialog="InstallDirDlg" Control="Next" Event="NewDialog" Value="ShortcutDlg" Order="4">WIXUI_INSTALLDIR_VALID = "1"</Publish>
+    <Publish Dialog="InstallDirDlg" Control="ChangeFolder" Property="_BrowseProperty" Value="[WIXUI_INSTALLDIR]" Order="1">1</Publish>
+    <Publish Dialog="InstallDirDlg" Control="ChangeFolder" Event="SpawnDialog" Value="BrowseDlg" Order="2">1</Publish>
+    <Publish Dialog="BrowseDlg" Control="OK" Event="DoAction" Value="WixUIValidatePath" Order="3">1</Publish>
+    <Publish Dialog="BrowseDlg" Control="OK" Event="SpawnDialog" Value="InvalidDirDlg" Order="4">WIXUI_INSTALLDIR_VALID &lt;&gt; "1"</Publish>
+    <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="ShortcutDlg" Order="1">NOT Installed</Publish>
+    <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="MaintenanceTypeDlg" Order="2">Installed AND NOT PATCH</Publish>
+    <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" Order="3">Installed AND PATCH</Publish>
+    <Publish Dialog="MaintenanceWelcomeDlg" Control="Next" Event="NewDialog" Value="MaintenanceTypeDlg">1</Publish>
+    <Publish Dialog="MaintenanceTypeDlg" Control="RepairButton" Event="NewDialog" Value="VerifyReadyDlg">1</Publish>
+    <Publish Dialog="MaintenanceTypeDlg" Control="RemoveButton" Event="NewDialog" Value="VerifyReadyDlg">1</Publish>
+    <Publish Dialog="MaintenanceTypeDlg" Control="Back" Event="NewDialog" Value="MaintenanceWelcomeDlg">1</Publish>
+    <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="LaunchEditor" Order="1">WIXUI_EXITDIALOGOPTIONALCHECKBOX = "1" AND NOT Installed AND NOT (REMOVE = "ALL")</Publish>
+    <Publish Dialog="ExitDialog" Control="Finish" Event="EndDialog" Value="Return" Order="999">1</Publish>
+  </UI>
+  <UIRef Id="WixUI_Common" />
+  <UIRef Id="WixUI_ErrorProgressText" />
+</Include>

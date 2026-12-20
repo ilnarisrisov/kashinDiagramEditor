@@ -27,6 +27,6 @@ Expand-BuildPackage wix wix 3.14.1 15D50463C73DCE31FBEA5440AC33AF47E92D54D418816
 if ($LASTEXITCODE) { throw 'Compilation failed' }
 & .\dist\wix\tools\candle.exe -nologo -arch x64 "-dVersion=$version" -out dist\Installer.wixobj Installer.wxs
 if ($LASTEXITCODE) { throw 'WiX compilation failed' }
-& .\dist\wix\tools\light.exe -nologo -spdb -out dist\Kashin-x64.msi dist\Installer.wixobj
+& .\dist\wix\tools\light.exe -nologo -ext WixUIExtension -cultures:ru-ru -spdb -out dist\Kashin-x64.msi dist\Installer.wixobj
 if ($LASTEXITCODE) { throw 'MSI build failed' }
 Copy-Item dist\Kashin-x64.msi ../apps/web/public/downloads/ -Force
