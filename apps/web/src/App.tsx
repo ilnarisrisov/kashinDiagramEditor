@@ -7,6 +7,10 @@ import {
   type Triangle,
 } from './domain/triangle';
 
+import { fileDialog, parseDiagram } from './localFile';
+
+declare const __WINDOWS_INSTALLER__: string | null;
+const desktop = import.meta.env.MODE === 'desktop';
 const SCALE = 38;
 const OFFSET_X = 500;
 const OFFSET_Y = 90;
@@ -56,6 +60,15 @@ function App() {
   };
 
   const save = async () => {
+    if (desktop) {
+      try {
+        const name = await fileDialog({ title, data: diagram });
+        if (name) setStatus(`Сохранено · ${name}`);
+      } catch (error) {
+        setStatus(`Не удалось сохранить файл · ${String(error)}`);
+      }
+      return;
+    }
     setStatus('Сохранение…');
     try {
       const response = await fetch(savedId ? `/api/diagrams/${savedId}` : '/api/diagrams', {
@@ -73,6 +86,20 @@ function App() {
   };
 
   const load = async () => {
+    if (desktop) {
+      try {
+        const text = await fileDialog();
+        if (text === null) return;
+        const file = parseDiagram(text);
+        setDiagram(file.data);
+        setTitle(file.title);
+        setSelectedId(null);
+        setStatus('Файл открыт');
+      } catch (error) {
+        setStatus(`Не удалось открыть файл · ${String(error)}`);
+      }
+      return;
+    }
     const id = window.prompt('Введите ID сохранённой диаграммы', savedId ?? '');
     if (!id) return;
     setStatus('Загрузка…');
@@ -139,8 +166,17 @@ function App() {
         </div>
         <div className="toolbar">
           <button onClick={addTriangle}>＋ Треугольник</button>
-          <button className="secondary" onClick={load}>Открыть по ID</button>
-          <button className="primary" onClick={save}>Сохранить</button>
+          <button className="secondary" onClick={load}>{desktop ? 'Открыть файл' : 'Открыть по ID'}</button>
+          <button className="primary" onClick={save}>{desktop ? 'Сохранить как…' : 'Сохранить'}</button>
+          {__WINDOWS_INSTALLER__ && (
+            <a className="download" href={__WINDOWS_INSTALLER__} download title="Установщик для Windows x64 · MSI">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" />
+              </svg>
+              Скачать для Windows
+            </a>
+          )}
         </div>
       </header>
 
@@ -158,11 +194,34 @@ function App() {
             aria-label="Холст диаграммы"
           >
             <defs>
-              <pattern id="dot-grid" width="19" height="16.454" patternUnits="userSpaceOnUse">
-                <circle cx="1" cy="1" r="1" fill="#d9dee7" />
+              <pattern  id="triangle-grid"
+    x={OFFSET_X}
+    y={OFFSET_Y}
+    width="76"
+    height="65.817"
+    patternUnits="userSpaceOnUse">
+                <path
+      d="
+        M 0 0 H 76
+        M 0 32.909 H 76
+        M 0 65.817 H 76
+
+        M -38 0 L 0 65.817
+        M 0 0 L 38 65.817
+        M 38 0 L 76 65.817
+        M 76 0 L 114 65.817
+
+        M -38 65.817 L 0 0
+        M 0 65.817 L 38 0
+        M 38 65.817 L 76 0
+        M 76 65.817 L 114 0
+      "
+      fill="none"
+      stroke="#e1e6ee"
+      strokeWidth="1"/>
               </pattern>
             </defs>
-            <rect width="1000" height="700" fill="url(#dot-grid)" />
+            <rect width="1000" height="700" fill="url(#triangle-grid)" />
             {polygons.map(({ triangle, points }) => (
               <polygon
                 key={triangle.id}
@@ -232,7 +291,7 @@ function App() {
       <footer className="statusbar">
         <span className="status-dot" />
         {status}
-        <span className="status-right">Локальная разработка · данные в PostgreSQL</span>
+        <span className="status-right">{desktop ? 'Автономный режим · файлы на компьютере' : 'Веб-версия · данные на сервере'}</span>
       </footer>
     </main>
   );

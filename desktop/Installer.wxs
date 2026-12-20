@@ -1,0 +1,39 @@
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="Kashin Diagram Editor" Language="1033" Version="$(var.Version)"
+           Manufacturer="Kashin" UpgradeCode="0A58A6E5-A337-4EE5-93AB-4D205D3F9B08">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser" />
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version is installed." />
+    <MediaTemplate EmbedCab="yes" />
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramMenuFolder" />
+      <Directory Id="LocalAppDataFolder">
+        <Directory Id="INSTALLDIR" Name="KashinDiagramEditor">
+          <Component Id="Editor" Guid="6E5BA608-5090-4708-B32B-C583BD69A201">
+            <RegistryValue Root="HKCU" Key="Software\Kashin\Editor" Name="Version" Type="string" Value="[ProductVersion]" KeyPath="yes" />
+            <File Id="Exe" Source="dist\Kashin.exe">
+              <Shortcut Id="Start" Directory="ProgramMenuFolder" Name="Kashin Diagram Editor" WorkingDirectory="INSTALLDIR" Advertise="no" />
+            </File>
+            <File Source="dist\webview\lib\net462\Microsoft.Web.WebView2.Core.dll" />
+            <File Source="dist\webview\lib\net462\Microsoft.Web.WebView2.WinForms.dll" />
+            <File Source="dist\webview\build\native\x64\WebView2Loader.dll" />
+            <File Source="dist\webview\LICENSE.txt" />
+            <RemoveFolder Id="RemoveApp" On="uninstall" />
+          </Component>
+          <Directory Id="Assets" Name="editor">
+            <Component Id="Frontend" Guid="19C4914B-D342-4D86-A51C-35846AEADD18">
+              <RegistryValue Root="HKCU" Key="Software\Kashin\Editor" Name="Assets" Type="string" Value="[Assets]" KeyPath="yes" />
+              <File Source="..\apps\web\dist\desktop\index.html" />
+              <File Source="..\apps\web\dist\desktop\editor.js" />
+              <File Source="..\apps\web\dist\desktop\editor.css" />
+              <RemoveFolder Id="RemoveAssets" On="uninstall" />
+            </Component>
+          </Directory>
+        </Directory>
+      </Directory>
+    </Directory>
+    <Feature Id="Main" Title="Kashin" Level="1">
+      <ComponentRef Id="Editor" />
+      <ComponentRef Id="Frontend" />
+    </Feature>
+  </Product>
+</Wix>

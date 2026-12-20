@@ -1,0 +1,44 @@
+﻿# ---------- Build stage ----------
+FROM node:24-alpine AS builder
+
+WORKDIR /workspace
+
+RUN apk add --no-cache openssl
+
+COPY package.json package-lock.json ./
+COPY apps/api/package.json ./apps/api/package.json
+COPY apps/web/package.json ./apps/web/package.json
+
+RUN npm ci
+
+COPY apps/api ./apps/api
+
+WORKDIR /workspace/apps/api
+
+RUN npx prisma generate --schema prisma/schema.prisma
+RUN npm run build
+
+# ---------- Production stage ----------
+FROM node:24-alpine AS production
+
+ENV NODE_ENV=production
+ENV PORT=3000
+
+WORKDIR /workspace
+
+RUN apk add --no-cache openssl \
+    && addgroup -S appgroup \
+    && adduser -S appuser -G appgroup
+
+COPY --from=builder /workspace/node_modules ./node_modules
+COPY --from=builder /workspace/apps/api/package.json ./apps/api/package.json
+COPY --from=builder /workspace/apps/api/dist ./apps/api/dist
+COPY --from=builder /workspace/apps/api/prisma ./apps/api/prisma
+
+WORKDIR /workspace/apps/api
+
+USER appuser
+
+EXPOSE 3000
+
+CMD ["node", "dist/main.js"]
