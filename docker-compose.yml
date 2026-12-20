@@ -29,7 +29,7 @@ services:
       CORS_ORIGIN: http://localhost:5173
     command: sh -c "npx prisma db push --schema prisma/schema.prisma && npm run start:dev"
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     depends_on:
       db:
         condition: service_healthy
@@ -42,7 +42,7 @@ services:
     container_name: kashin-web
     restart: unless-stopped
     ports:
-      - "5173:5173"
+      - "127.0.0.1:5173:5173"
     depends_on: [api]
     networks: [backend]
 
