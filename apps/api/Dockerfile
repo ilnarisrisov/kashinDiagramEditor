@@ -1,5 +1,6 @@
-FROM node:22-alpine
+FROM node:24-alpine
 WORKDIR /workspace
+RUN apk add --no-cache openssl
 COPY package.json package-lock.json ./
 COPY apps/api/package.json ./apps/api/package.json
 COPY apps/web/package.json ./apps/web/package.json

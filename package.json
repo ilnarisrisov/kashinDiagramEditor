@@ -8,7 +8,11 @@
     "build:windows": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File desktop/build.ps1",
     "dev": "npm run dev --workspace @kashin/web",
     "dev:api": "npm run start:dev --workspace @kashin/api",
-    "build": "npm run build --workspace @kashin/api && npm run build --workspace @kashin/web"
+    "build": "npm run build --workspace @kashin/api && npm run build --workspace @kashin/web",
+    "dev:up": "node scripts/dev.mjs up",
+    "dev:down": "node scripts/dev.mjs down",
+    "dev:status": "node scripts/dev.mjs status",
+    "dev:logs": "node scripts/dev.mjs logs"
   },
   "allowScripts": {
     "@prisma/client@6.19.3": true,
