@@ -40,7 +40,21 @@ class Editor : Form
             browser.Settings.AreDevToolsEnabled = false;
             browser.Settings.AreBrowserAcceleratorKeysEnabled = false;
             browser.NavigationStarting += (s, e) => e.Cancel = e.Uri != Home;
-            browser.NewWindowRequested += (s, e) => e.Handled = true;
+            browser.NewWindowRequested += (s, e) => {
+                e.Handled = true;
+                // Only a user click on the release MSI may leave the editor.
+                if (!e.IsUserInitiated || browser.Source != Home ||
+                    !System.Text.RegularExpressions.Regex.IsMatch(e.Uri,
+                        @"\Ahttps://github\.com/ilnarisrisov/kashinDiagramEditor/releases/download/v[0-9]+\.[0-9]+\.[0-9]+/Kashin-x64\.msi\z")) return;
+                try
+                {
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(e.Uri) { UseShellExecute = true });
+                }
+                catch (System.ComponentModel.Win32Exception)
+                {
+                    MessageBox.Show("Не удалось открыть ссылку. Проверьте браузер по умолчанию.", Text);
+                }
+            };
             browser.WebMessageReceived += (s, e) => {
                 if (e.Source != Home) return;
                 var request = e.TryGetWebMessageAsString();

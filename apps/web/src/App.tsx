@@ -8,6 +8,7 @@ import {
 } from './domain/triangle';
 
 import { fileDialog, parseDiagram } from './localFile';
+import { Updates } from './Updates';
 
 declare const __WINDOWS_INSTALLER__: string | null;
 const desktop = import.meta.env.MODE === 'desktop';
@@ -168,6 +169,7 @@ function App() {
           <button onClick={addTriangle}>＋ Треугольник</button>
           <button className="secondary" onClick={load}>{desktop ? 'Открыть файл' : 'Открыть по ID'}</button>
           <button className="primary" onClick={save}>{desktop ? 'Сохранить как…' : 'Сохранить'}</button>
+          {desktop && <Updates />}
           {__WINDOWS_INSTALLER__ && (
             <a className="download" href={__WINDOWS_INSTALLER__} download title="Установщик для Windows x64 · MSI">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
