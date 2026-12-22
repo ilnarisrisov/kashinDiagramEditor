@@ -1,54 +1,80 @@
+name: kashin-dev
+
 services:
   db:
     image: postgres:16-alpine
-    container_name: kashin-db
-    restart: unless-stopped
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-kashin}
-      POSTGRES_USER: ${POSTGRES_USER:-kashin_app}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: kashin_dev
+      POSTGRES_USER: kashin_dev_app
+      POSTGRES_PASSWORD: ${KASHIN_DEV_PASSWORD:?Run npm run dev:up first}
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - dev_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-kashin_app} -d ${POSTGRES_DB:-kashin}"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-    networks: [backend]
+      test: ["CMD", "pg_isready", "-U", "kashin_dev_app", "-d", "kashin_dev"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
 
   api:
     build:
       context: .
       dockerfile: apps/api/Dockerfile
-    container_name: kashin-api
-    restart: unless-stopped
     environment:
       NODE_ENV: development
+      PATH: /workspace/node_modules/.bin:/usr/local/bin:/usr/bin:/bin
       PORT: 3000
-      DATABASE_URL: postgresql://${POSTGRES_USER:-kashin_app}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-kashin}?schema=public
-      CORS_ORIGIN: http://localhost:5173
-    command: sh -c "npx prisma db push --schema prisma/schema.prisma && npm run start:dev"
+      DATABASE_URL: postgresql://kashin_dev_app:${KASHIN_DEV_PASSWORD:?Run npm run dev:up first}@db:5432/kashin_dev?schema=public
+      CORS_ORIGIN: http://localhost:5173,http://127.0.0.1:5173
+    # Windows bind mounts may not forward file events. Poll the sources with
+    # TypeScript and let Node watch the compiled files inside Linux.
+    init: true
+    command:
+      - sh
+      - -ec
+      - |
+        prisma db push --skip-generate --schema prisma/schema.prisma
+        tsc -p tsconfig.json
+        tsc -p tsconfig.json --watch --watchFile fixedPollingInterval --watchDirectory fixedPollingInterval --preserveWatchOutput &
+        exec node --watch dist/main.js
+    volumes:
+      - ./apps/api/src:/workspace/apps/api/src:ro
     ports:
       - "127.0.0.1:3000:3000"
     depends_on:
       db:
         condition: service_healthy
-    networks: [backend]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/health"]
+      interval: 4s
+      timeout: 3s
+      retries: 25
 
   web:
     build:
       context: .
       dockerfile: apps/web/Dockerfile
-    container_name: kashin-web
-    restart: unless-stopped
+    environment:
+      CHOKIDAR_USEPOLLING: "true"
+      CHOKIDAR_INTERVAL: "500"
+    volumes:
+      - ./apps/web/src:/workspace/apps/web/src:ro
+      - ./apps/web/index.html:/workspace/apps/web/index.html:ro
     ports:
       - "127.0.0.1:5173:5173"
-    depends_on: [api]
-    networks: [backend]
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:5173/api/health"]
+      interval: 4s
+      timeout: 3s
+      retries: 20
 
 volumes:
-  postgres_data:
+  dev_data:
+    name: kashin-dev-data
 
 networks:
-  backend:
+  default:
+    name: kashin-dev-network
     driver: bridge

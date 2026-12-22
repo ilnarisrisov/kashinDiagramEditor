@@ -162,7 +162,7 @@ function App() {
     <main className="app-shell">
       <header className="topbar">
         <div>
-          <div className="eyebrow">ПРОЕКТ · ДИАГРАММНАЯ ТЕХНИКА</div>
+          <div className="eyebrow">{import.meta.env.DEV ? 'DEV · ТЕСТОВАЯ БАЗА' : 'ПРОЕКТ · ДИАГРАММНАЯ ТЕХНИКА'}</div>
           <input className="title-input" value={title} onChange={(e) => setTitle(e.target.value)} />
         </div>
         <div className="toolbar">
@@ -293,7 +293,7 @@ function App() {
       <footer className="statusbar">
         <span className="status-dot" />
         {status}
-        <span className="status-right">{desktop ? 'Автономный режим · файлы на компьютере' : 'Веб-версия · данные на сервере'}</span>
+        <span className="status-right">{desktop ? 'Автономный режим · файлы на компьютере' : import.meta.env.DEV ? 'DEV · данные только в тестовой базе' : 'Веб-версия · данные на сервере'}</span>
       </footer>
     </main>
   );

@@ -6,10 +6,10 @@ import react from '@vitejs/plugin-react';
 export default defineConfig(({ mode }) => ({
   define: {
     __APP_VERSION__: JSON.stringify(version),
-    __WINDOWS_INSTALLER__: JSON.stringify(mode !== 'desktop' && existsSync('public/downloads/Kashin-x64.msi')
+    __WINDOWS_INSTALLER__: JSON.stringify(mode === 'production' && existsSync('public/downloads/Kashin-x64.msi')
       ? '/downloads/Kashin-x64.msi' : null),
   },
-  publicDir: mode === 'desktop' ? false : 'public',
+  publicDir: mode === 'production' ? 'public' : false,
   build: mode === 'desktop' ? {
     outDir: 'dist/desktop',
     rollupOptions: {
