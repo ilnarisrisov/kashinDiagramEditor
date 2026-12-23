@@ -37,8 +37,8 @@ class Smoke
                 await WaitFor("!!document.querySelector('.triangle')");
                 const string manifest = "fixture/Kashin-update.txt";
                 const string js = "fixture/editor.js";
-                const string retry = "document.querySelector('dialog .primary').click()";
-                const string error = "!!document.querySelector('dialog .primary')";
+                const string retry = "document.querySelector('.update-dialog[open] .primary').click()";
+                const string error = "!!document.querySelector('.update-dialog[open] .primary')";
                 const string progress = "document.querySelector('progress')?.position > 0 && document.querySelector('progress').position < 1";
                 File.Move(manifest,manifest+".bak");
                 await web.ExecuteScriptAsync("document.querySelector('.updates .download').click()");
@@ -46,7 +46,7 @@ class Smoke
                 Console.WriteLine("Missing source handled");
                 File.WriteAllText(manifest,File.ReadAllText(manifest+".bak")+"x");
                 await web.ExecuteScriptAsync(retry);
-                await WaitFor("document.querySelector('dialog').innerText.includes('Проверка пакета')");
+                await WaitFor("document.querySelector('.update-dialog[open]').innerText.includes('Проверка пакета')");
                 Console.WriteLine("Bad signature rejected");
                 File.Copy(manifest+".bak",manifest,true);
                 var bytes=File.ReadAllBytes(js);
@@ -60,8 +60,8 @@ class Smoke
                 File.WriteAllBytes(js,bytes);
                 await web.ExecuteScriptAsync(retry);
                 await WaitFor(progress);
-                Console.WriteLine(await web.ExecuteScriptAsync("document.querySelector('dialog').innerText"));
-                await web.ExecuteScriptAsync("document.querySelector('dialog button').click()");
+                Console.WriteLine(await web.ExecuteScriptAsync("document.querySelector('.update-dialog[open]').innerText"));
+                await web.ExecuteScriptAsync("document.querySelector('.update-dialog[open] button').click()");
                 await WaitFor(error);
                 if (File.Exists("KashinVersions/current")) throw new Exception("Premature activation");
                 Console.WriteLine("Cancelled, simulating failed startup");

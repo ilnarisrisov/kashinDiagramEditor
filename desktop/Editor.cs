@@ -1,5 +1,8 @@
 using System;
 using System.IO;
+using System.Net.Http;
+using System.Threading.Tasks;
+using System.Text;
 using System.Security.Cryptography;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
@@ -71,7 +74,7 @@ class Editor : Form
         }
         catch (Exception ex)
         {
-            if (trial) { Close(); return; }
+            if (trial) { allowExit = true; Close(); return; }
             MessageBox.Show("Проверьте установку Microsoft Edge WebView2 Runtime.\n" + ex.Message, Text);
             Close();
         }
@@ -83,16 +86,30 @@ class Editor : Form
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
         if (transfer != null) e.Cancel = true;
+        else if (unsaved && !allowExit && !trial)
+        {
+            e.Cancel = true;
+            view.CoreWebView2.PostWebMessageAsString("confirm-close");
+        }
         base.OnFormClosing(e);
     }
 
     async void HandleRequest(string request)
     {
         var browser = view.CoreWebView2;
+        if (request == "dirty" || request == "clean") { unsaved = request == "dirty"; return; }
+        if (request == "close-approved") { allowExit = true; Close(); return; }
+        if (request.StartsWith("server\n", StringComparison.Ordinal))
+        {
+            var response = await ContactServer(request);
+            if (!IsDisposed && !view.IsDisposed) browser.PostWebMessageAsString("server:" + response);
+            return;
+        }
         if (request == "ready")
         {
             if (!trial) return;
             trial = false;
+            allowExit = true;
             try
             {
                 if (!await global::Update.Confirm()) { Close(); return; }
@@ -106,6 +123,7 @@ class Editor : Form
                     return;
                 }
 #endif
+                allowExit = false;
                 Opacity = 1;
                 ShowInTaskbar = true;
                 Activate();
@@ -122,7 +140,7 @@ class Editor : Form
         if (transfer != null || trial) return;
         if (!request.StartsWith("update:", StringComparison.Ordinal))
         {
-            browser.PostWebMessageAsString(ChooseFile(request));
+            browser.PostWebMessageAsString("file:" + ChooseFile(request));
             return;
         }
         int split = request.IndexOf('\n');
@@ -138,30 +156,151 @@ class Editor : Form
         catch (InvalidDataException) { report("invalid"); }
         catch (Exception) { report(transfer.IsCancellationRequested ? "stopped" : "failed"); }
         finally { transfer.Dispose(); transfer = null; }
-        if (success) Close();
+        if (success) { allowExit = true; Close(); }
     }
 
+
+    bool unsaved;
+    bool allowExit;
+    string currentFile, pendingFile;
+    DateTime modified, pendingModified;
+    const int MaxBytes = 16 * 1024 * 1024;
+#if TEST_BUILD
+    const string Server = "http://127.0.0.1:5173/api/diagrams";
+    string FolderRecord { get { return Path.Combine(global::Update.Root, "folder.txt"); } }
+#else
+    const string Server = "https://ilnar.taila388b6.ts.net/api/diagrams";
+    string FolderRecord { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Kashin", "folder.txt"); } }
+#endif
+
+    static async Task<string> ContactServer(string request)
+    {
+        try
+        {
+            var fields = request.Split(new[] { '\n' }, 4);
+            var method = fields[1];
+            Guid id;
+            string url = Server;
+            if (method == "GET" || method == "PATCH")
+            {
+                if (!Guid.TryParseExact(fields[2], "D", out id)) throw new InvalidDataException();
+                url += "/" + id;
+            }
+            else if (method != "POST") throw new InvalidDataException();
+            using (var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false }))
+            using (var message = new HttpRequestMessage(new HttpMethod(method), url))
+            {
+                client.Timeout = TimeSpan.FromSeconds(10);
+                client.MaxResponseContentBufferSize = MaxBytes;
+                if (method != "GET") message.Content = new StringContent(fields[3], Encoding.UTF8, "application/json");
+                using (var response = await client.SendAsync(message))
+                {
+                    if (!response.IsSuccessStatusCode) return "error:Ошибка сервера " + (int)response.StatusCode;
+                    return await response.Content.ReadAsStringAsync();
+                }
+            }
+        }
+        catch { return "error:Сервер недоступен"; }
+    }
+
+    string PreviousFolder()
+    {
+        try
+        {
+            var folder = File.ReadAllText(FolderRecord);
+            if (Directory.Exists(folder)) return folder;
+        }
+        catch (IOException) {}
+        catch (UnauthorizedAccessException) {}
+        return "";
+    }
+
+    void Remember(string path, DateTime stamp)
+    {
+        currentFile = path;
+        modified = stamp;
+        try { File.WriteAllText(FolderRecord, Path.GetDirectoryName(path)); }
+        catch (IOException) {}
+        catch (UnauthorizedAccessException) {}
+    }
+
+    static void CheckExtension(string path)
+    {
+        if (!String.Equals(Path.GetExtension(path), ".json", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Выберите файл .json");
+    }
+
+    void WriteDocument(string path, string text, bool quick)
+    {
+        CheckExtension(path);
+        if (Encoding.UTF8.GetByteCount(text) > MaxBytes) throw new IOException("Размер файла превышает 16 МБ");
+        var temp = Path.Combine(Path.GetDirectoryName(path), Guid.NewGuid().ToString("N") + ".tmp");
+        bool replace = File.Exists(path);
+        try
+        {
+            using (var output = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                var bytes = Encoding.UTF8.GetBytes(text);
+                output.Write(bytes, 0, bytes.Length);
+                output.Flush(true);
+            }
+            if (quick && (!replace || modified != File.GetLastWriteTimeUtc(path)))
+                throw new IOException("Файл удалён или изменён извне. Используйте «Сохранить как…»");
+            if (replace) File.Replace(temp, path, null);
+            else File.Move(temp, path);
+            Remember(path, File.GetLastWriteTimeUtc(path));
+        }
+        finally
+        {
+            try { File.Delete(temp); } catch (IOException) {} catch (UnauthorizedAccessException) {}
+        }
+    }
 
     string ChooseFile(string request)
     {
         try
         {
+            if (request == "accept-open" && pendingFile != null)
+            {
+                Remember(pendingFile, pendingModified);
+                pendingFile = null;
+                return "ok";
+            }
+            pendingFile = null;
+            if (request == "show-folder" && currentFile != null)
+            {
+                var folder = Path.GetDirectoryName(currentFile);
+                if (!Directory.Exists(folder)) throw new IOException("Папка недоступна");
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(folder) { UseShellExecute = true });
+                return "ok";
+            }
             if (request == "open")
             {
-                using (var dialog = new OpenFileDialog { Filter = Filter })
+                using (var dialog = new OpenFileDialog { Filter = Filter, InitialDirectory = PreviousFolder(), RestoreDirectory = true })
                 {
                     if (dialog.ShowDialog(this) != DialogResult.OK) return "";
-                    if (new FileInfo(dialog.FileName).Length > 16 * 1024 * 1024)
-                        throw new IOException("Размер файла превышает 16 МБ");
-                    return File.ReadAllText(dialog.FileName);
+                    var path = dialog.FileName;
+                    CheckExtension(path);
+                    var info = new FileInfo(path);
+                    if (info.Length > MaxBytes) throw new IOException("Размер файла превышает 16 МБ");
+                    pendingModified = info.LastWriteTimeUtc;
+                    var text = File.ReadAllText(path);
+                    pendingFile = path;
+                    return info.Name + "\n" + text;
                 }
             }
-            if (System.Text.Encoding.UTF8.GetByteCount(request) > 16 * 1024 * 1024)
-                throw new IOException("Размер файла превышает 16 МБ");
-            using (var dialog = new SaveFileDialog { Filter = Filter, DefaultExt = "json", FileName = "Диаграмма.json" })
+            var parts = request.Split(new[] { '\n' }, 3);
+            if (parts.Length != 3 || (parts[0] != "save" && parts[0] != "save-as")) throw new InvalidDataException();
+            if (parts[0] == "save" && currentFile != null)
+            {
+                WriteDocument(currentFile, parts[2], true);
+                return Path.GetFileName(currentFile);
+            }
+            using (var dialog = new SaveFileDialog { Filter = Filter, DefaultExt = "json", FileName = Path.GetFileName(parts[1]),
+                RestoreDirectory = true, InitialDirectory = PreviousFolder(), OverwritePrompt = true })
             {
                 if (dialog.ShowDialog(this) != DialogResult.OK) return "";
-                File.WriteAllText(dialog.FileName, request);
+                WriteDocument(dialog.FileName, parts[2], false);
                 return Path.GetFileName(dialog.FileName);
             }
         }

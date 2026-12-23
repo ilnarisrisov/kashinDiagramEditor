@@ -32,14 +32,117 @@ declare global {
   }
 }
 
-export function fileDialog(file?: DiagramFile): Promise<string | null> {
-  const { chrome } = window;
+export const maxBytes = 16 * 1024 * 1024;
+export const validId = /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i;
+
+export function suggestedName(title: string) {
+  let base = title.replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').trim().replace(/\.json$/i, '').slice(0,100).replace(/[. ]+$/, '');
+  if (/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(base)) base = '_' + base;
+  return (base || 'Диаграмма') + '.json';
+}
+
+export function serialize(file: DiagramFile) {
+  const text = JSON.stringify(file, null, 2);
+  if (new Blob([text]).size > maxBytes) throw new Error('Файл превышает 16 МБ');
+  parseDiagram(text);
+  return text;
+}
+
+export function native(command: string, channel = 'file'): Promise<string> {
+  const bridge = window.chrome.webview;
   return new Promise((resolve, reject) => {
-    chrome.webview.addEventListener('message', event => {
-      const result: string = (event as MessageEvent).data;
+    function receive(event: Event) {
+      const data = (event as MessageEvent).data;
+      if (typeof data !== 'string' || !data.startsWith(channel + ':')) return;
+      bridge.removeEventListener('message', receive);
+      const result = data.slice(channel.length + 1);
       if (result.startsWith('error:')) reject(new Error(result.slice(6)));
-      else resolve(result || null);
-    }, { once: true });
-    chrome.webview.postMessage(file ? JSON.stringify(file, null, 2) : 'open');
+      else if (!result) reject(new DOMException('Отменено', 'AbortError'));
+      else resolve(result);
+    }
+    bridge.addEventListener('message', receive);
+    try { bridge.postMessage(command); }
+    catch (e) { bridge.removeEventListener('message', receive); reject(e); }
   });
+}
+
+const picker = window as Window & {
+  showOpenFilePicker?: (options: object) => Promise<FileSystemFileHandle[]>;
+  showSaveFilePicker?: (options: object) => Promise<FileSystemFileHandle>;
+};
+const options = {
+  id: 'kashin-json', excludeAcceptAllOption: true,
+  types: [{description: 'Диаграмма Кашина', accept: {'application/json': ['.json']}}],
+};
+export const directWrite = !!picker.showSaveFilePicker;
+export type Target = {name: string; handle?: FileSystemFileHandle; modified?: number};
+
+function chooseInput(): Promise<File> {
+  return new Promise((resolve,reject) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.json';
+    input.onchange = () => resolve(input.files![0]);
+    input.oncancel = () => reject(new DOMException('Отменено', 'AbortError'));
+    input.click();
+  });
+}
+
+export async function readLocal(desktop: boolean) {
+  if (desktop) {
+    const result = await native('open');
+    const split = result.indexOf('\n');
+    const file = parseDiagram(result.slice(split+1));
+    await native('accept-open');
+    return {file, target: {name: result.slice(0, split)} as Target};
+  }
+  const handle = picker.showOpenFilePicker ? (await picker.showOpenFilePicker(options))[0] : undefined;
+  const source = handle ? await handle.getFile() : await chooseInput();
+  if (source.size > maxBytes) throw new Error('Файл превышает 16 МБ');
+  if (!/\.json$/i.test(source.name)) throw new Error('Выберите файл .json');
+  return {file: parseDiagram(await source.text()), target: {name: source.name, handle, modified: source.lastModified}};
+}
+
+export async function writeLocal(desktop: boolean, file: DiagramFile, current?: Target) {
+  const text = serialize(file);
+  const name = suggestedName(file.title);
+  if (desktop) {
+    const result = await native((current ? 'save' : 'save-as') + '\n' + name + '\n' + text);
+    return {name: result} as Target;
+  }
+  if (!picker.showSaveFilePicker) {
+    const a = document.createElement('a');
+    a.download = name;
+    a.href = URL.createObjectURL(new Blob([text], {type:'application/json'}));
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    return null;
+  }
+  const handle = current?.handle ?? await picker.showSaveFilePicker({...options, suggestedName: name});
+  if (!/\.json$/i.test(handle.name)) throw new Error('Укажите расширение .json');
+  if (current?.handle && current.modified !== (await handle.getFile()).lastModified)
+    throw new Error('Файл изменён извне. Используйте «Сохранить как…»');
+  const writer = await handle.createWritable();
+  try { await writer.write(text); await writer.close(); }
+  catch (e) { await writer.abort().catch(() => {}); throw e; }
+  return {name: handle.name, handle, modified: (await handle.getFile()).lastModified};
+}
+
+export async function serverFile(desktop: boolean, id: string, file?: DiagramFile) {
+  if ((!file || id) && !validId.test(id)) throw new Error('Проверьте идентификатор');
+  const body = file && JSON.stringify(file);
+  const method = file ? (id ? 'PATCH' : 'POST') : 'GET';
+  let text: string;
+  if (desktop) text = await native('server\n' + method + '\n' + id + '\n' + (body ?? ''), 'server');
+  else {
+    const res = await fetch('/api/diagrams' + (id ? '/' + id : ''), {
+      method, body, headers: {'Content-Type':'application/json'}, signal: AbortSignal.timeout(10000),
+      redirect: 'error', cache: 'no-store',
+    });
+    if (!res.ok) throw new Error('Ошибка сервера ' + res.status);
+    text = await res.text();
+  }
+  const result = parseDiagram(text) as DiagramFile & {id: string};
+  if (!validId.test(result.id) || (id && result.id !== id)) throw new Error('Неверный ответ сервера');
+  return result;
 }
