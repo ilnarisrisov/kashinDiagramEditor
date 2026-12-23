@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Security.Cryptography;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
@@ -11,10 +12,16 @@ class Editor : Form
     readonly WebView2 view = new WebView2 { Dock = DockStyle.Fill };
 
     [STAThread]
-    static void Main()
+    static void Main(string[] args)
     {
         Application.EnableVisualStyles();
-        Application.Run(new Editor());
+        System.Net.ServicePointManager.SecurityProtocol = System.Net.SecurityProtocolType.Tls12;
+        if (global::Update.LaunchCurrent()) return;
+        bool test = args.Length == 1 && args[0] == "--trial";
+#if TEST_BUILD
+        if (test && Environment.GetEnvironmentVariable("KASHIN_SMOKE") == "fail") return;
+#endif
+        Application.Run(new Editor { trial = test, Opacity = test ? 0 : 1, ShowInTaskbar = !test });
     }
 
     Editor()
@@ -31,6 +38,10 @@ class Editor : Form
         {
             var profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                                        "Kashin", "WebView");
+#if TEST_BUILD
+            profile = Path.Combine(global::Update.Root, "TestProfile");
+            Text += " (DEV)";
+#endif
             var env = await CoreWebView2Environment.CreateAsync(null, profile);
             await view.EnsureCoreWebView2Async(env);
             var browser = view.CoreWebView2;
@@ -40,34 +51,96 @@ class Editor : Form
             browser.Settings.AreDevToolsEnabled = false;
             browser.Settings.AreBrowserAcceleratorKeysEnabled = false;
             browser.NavigationStarting += (s, e) => e.Cancel = e.Uri != Home;
-            browser.NewWindowRequested += (s, e) => {
-                e.Handled = true;
-                // Only a user click on the release MSI may leave the editor.
-                if (!e.IsUserInitiated || browser.Source != Home ||
-                    !System.Text.RegularExpressions.Regex.IsMatch(e.Uri,
-                        @"\Ahttps://github\.com/ilnarisrisov/kashinDiagramEditor/releases/download/v[0-9]+\.[0-9]+\.[0-9]+/Kashin-x64\.msi\z")) return;
-                try
-                {
-                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(e.Uri) { UseShellExecute = true });
-                }
-                catch (System.ComponentModel.Win32Exception)
-                {
-                    MessageBox.Show("Не удалось открыть ссылку. Проверьте браузер по умолчанию.", Text);
-                }
-            };
+            browser.NewWindowRequested += (s, e) => e.Handled = true;
+            if (trial)
+            {
+                var bytes = ProtectedData.Unprotect(File.ReadAllBytes(Path.Combine(Application.StartupPath, "resume.bin")),
+                    null, DataProtectionScope.CurrentUser);
+                await browser.AddScriptToExecuteOnDocumentCreatedAsync(
+                    "window.kashinResume='" + Convert.ToBase64String(bytes) + "';");
+            }
+#if TEST_BUILD
+            await browser.AddScriptToExecuteOnDocumentCreatedAsync("window.kashinDemo='" + Release.DemoVersion + "';");
+#endif
             browser.WebMessageReceived += (s, e) => {
                 if (e.Source != Home) return;
                 var request = e.TryGetWebMessageAsString();
-                BeginInvoke(new Action(() => browser.PostWebMessageAsString(ChooseFile(request))));
+                BeginInvoke(new Action(() => HandleRequest(request)));
             };
             browser.Navigate(Home);
         }
         catch (Exception ex)
         {
+            if (trial) { Close(); return; }
             MessageBox.Show("Проверьте установку Microsoft Edge WebView2 Runtime.\n" + ex.Message, Text);
             Close();
         }
     }
+
+    bool trial;
+    System.Threading.CancellationTokenSource transfer;
+
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        if (transfer != null) e.Cancel = true;
+        base.OnFormClosing(e);
+    }
+
+    async void HandleRequest(string request)
+    {
+        var browser = view.CoreWebView2;
+        if (request == "ready")
+        {
+            if (!trial) return;
+            trial = false;
+            try
+            {
+                if (!await global::Update.Confirm()) { Close(); return; }
+
+#if TEST_BUILD
+                if (Environment.GetEnvironmentVariable("KASHIN_SMOKE") == "1")
+                {
+                    var state = await view.ExecuteScriptAsync("document.querySelector('.updates').innerText + '|' + document.querySelector('.triangle title').textContent");
+                    File.WriteAllText(Path.Combine(global::Update.Root, "result.txt"), state);
+                    Close();
+                    return;
+                }
+#endif
+                Opacity = 1;
+                ShowInTaskbar = true;
+                Activate();
+                File.Delete(Path.Combine(Application.StartupPath, "resume.bin"));
+            }
+            catch { if (Opacity == 0) Close(); }
+            return;
+        }
+        if (request == "cancel-update")
+        {
+            if (transfer != null) transfer.Cancel();
+            return;
+        }
+        if (transfer != null || trial) return;
+        if (!request.StartsWith("update:", StringComparison.Ordinal))
+        {
+            browser.PostWebMessageAsString(ChooseFile(request));
+            return;
+        }
+        int split = request.IndexOf('\n');
+        if (split < 8) return;
+        Action<string> report = value => browser.PostWebMessageAsString("update:" + value);
+        transfer = new System.Threading.CancellationTokenSource(TimeSpan.FromMinutes(3));
+        bool success = false;
+        try
+        {
+            await global::Update.Install(request.Substring(7, split-7), request.Substring(split+1), report, transfer.Token);
+            success = true;
+        }
+        catch (InvalidDataException) { report("invalid"); }
+        catch (Exception) { report(transfer.IsCancellationRequested ? "stopped" : "failed"); }
+        finally { transfer.Dispose(); transfer = null; }
+        if (success) Close();
+    }
+
 
     string ChooseFile(string request)
     {
