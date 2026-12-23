@@ -1,12 +1,6 @@
-import { useMemo, useRef, useState } from 'react';
-import {
-  createEmptyDiagram,
-  latticeToSvg,
-  triangleVertices,
-  type DiagramDocument,
-  type Triangle,
-} from './domain/triangle';
-
+import { useState } from 'react';
+import { createEmptyDiagram, type DiagramDocument, type Triangle } from './domain/triangle';
+import { Canvas } from './Canvas';
 import { parseDiagram } from './localFile';
 import { useFiles } from './useFiles';
 import { Updates } from './Updates';
@@ -16,37 +10,17 @@ const desktop = import.meta.env.MODE === 'desktop';
 const restored = desktop && window.kashinResume
   ? parseDiagram(new TextDecoder().decode(Uint8Array.from(atob(window.kashinResume), c => c.charCodeAt(0))))
   : null;
-const SCALE = 38;
-const OFFSET_X = 500;
-const OFFSET_Y = 90;
-
-function makeId(): string {
-  return crypto.randomUUID();
-}
-
-function toSvgPoint(q: number, r: number) {
-  const point = latticeToSvg(q, r);
-  return {
-    x: OFFSET_X + point.x * SCALE,
-    y: OFFSET_Y + point.y * SCALE,
-  };
-}
-
 function App() {
   const [diagram, setDiagram] = useState<DiagramDocument>(restored?.data ?? createEmptyDiagram);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [status, setStatus] = useState(restored ? 'Обновление завершено · диаграмма восстановлена, сохраните файл' : 'Новая диаграмма');
   const [title, setTitle] = useState(restored?.title ?? 'Новая диаграмма');
-  const dragRef = useRef<{ id: string; startX: number; startY: number; q: number; r: number } | null>(null);
-
   const selected = diagram.triangles.find((item) => item.id === selectedId) ?? null;
 
-  const addTriangle = () => {
+  const addTriangle = (geometry: Pick<Triangle, 'q' | 'r' | 'side'>) => {
     const triangle: Triangle = {
-      id: makeId(),
-      q: 0 + diagram.triangles.length * 2,
-      r: 0,
-      side: 4,
+      id: crypto.randomUUID(),
+      ...geometry,
       color: '#315f9d',
       label: `Элемент ${diagram.triangles.length + 1}`,
     };
@@ -69,49 +43,8 @@ function App() {
       setTitle(doc.title);
       setDiagram(doc.data);
       setSelectedId(null);
-      dragRef.current = null;
     },
   });
-
-  const handlePointerDown = (event: React.PointerEvent<SVGPolygonElement>, triangle: Triangle) => {
-    event.stopPropagation();
-    setSelectedId(triangle.id);
-    const svg = event.currentTarget.ownerSVGElement;
-    if (!svg) return;
-    const rect = svg.getBoundingClientRect();
-    const viewX = ((event.clientX - rect.left) / rect.width) * 1000;
-    const viewY = ((event.clientY - rect.top) / rect.height) * 700;
-    dragRef.current = { id: triangle.id, startX: viewX, startY: viewY, q: triangle.q, r: triangle.r };
-    event.currentTarget.setPointerCapture(event.pointerId);
-  };
-
-  const handlePointerMove = (event: React.PointerEvent<SVGSVGElement>) => {
-    if (!dragRef.current || event.buttons !== 1) return;
-    const rect = event.currentTarget.getBoundingClientRect();
-    const viewX = ((event.clientX - rect.left) / rect.width) * 1000;
-    const viewY = ((event.clientY - rect.top) / rect.height) * 700;
-    const dx = (viewX - dragRef.current.startX) / SCALE;
-    const dy = (viewY - dragRef.current.startY) / SCALE;
-    // Обратное преобразование из SVG в косоугольные координаты решётки.
-    const deltaR = Math.round((2 / Math.sqrt(3)) * dy);
-    const deltaQ = Math.round(dx - deltaR / 2);
-    updateTriangle(dragRef.current.id, {
-      q: dragRef.current.q + deltaQ,
-      r: dragRef.current.r + deltaR,
-    });
-  };
-
-  const handlePointerUp = () => {
-    dragRef.current = null;
-  };
-
-  const polygons = useMemo(() => diagram.triangles.map((triangle) => {
-    const points = triangleVertices(triangle).map(({ q, r }) => {
-      const point = toSvgPoint(q, r);
-      return `${point.x},${point.y}`;
-    }).join(' ');
-    return { triangle, points };
-  }), [diagram]);
 
   return (
     <main className="app-shell">
@@ -121,7 +54,6 @@ function App() {
           <input className="title-input" disabled={files.busy} value={title} onChange={(e) => setTitle(e.target.value)} />
         </div>
         <div className="toolbar">
-          <button disabled={files.busy} onClick={addTriangle}>＋ Треугольник</button>
           {files.controls}
           {desktop && <Updates disabled={files.busy} file={{ title, data: diagram }} />}
           {__WINDOWS_INSTALLER__ && (
@@ -139,61 +71,10 @@ function App() {
       <section className="workspace" ref={element => { if (element) element.inert = files.busy; }}>
         <div className="canvas-wrap">
           <div className="canvas-caption">ХОЛСТ · SVG · ТРЕУГОЛЬНАЯ РЕШЁТКА</div>
-          <svg
-            className="canvas"
-            viewBox="0 0 1000 700"
-            onPointerMove={handlePointerMove}
-            onPointerUp={handlePointerUp}
-            onPointerCancel={handlePointerUp}
-            onPointerDown={() => setSelectedId(null)}
-            role="img"
-            aria-label="Холст диаграммы"
-          >
-            <defs>
-              <pattern  id="triangle-grid"
-    x={OFFSET_X}
-    y={OFFSET_Y}
-    width="76"
-    height="65.817"
-    patternUnits="userSpaceOnUse">
-                <path
-      d="
-        M 0 0 H 76
-        M 0 32.909 H 76
-        M 0 65.817 H 76
-
-        M -38 0 L 0 65.817
-        M 0 0 L 38 65.817
-        M 38 0 L 76 65.817
-        M 76 0 L 114 65.817
-
-        M -38 65.817 L 0 0
-        M 0 65.817 L 38 0
-        M 38 65.817 L 76 0
-        M 76 65.817 L 114 0
-      "
-      fill="none"
-      stroke="#e1e6ee"
-      strokeWidth="1"/>
-              </pattern>
-            </defs>
-            <rect width="1000" height="700" fill="url(#triangle-grid)" />
-            {polygons.map(({ triangle, points }) => (
-              <polygon
-                key={triangle.id}
-                points={points}
-                fill="none"
-                stroke={triangle.color}
-                strokeWidth={selectedId === triangle.id ? 3.5 : 2.2}
-                className="triangle"
-                onPointerDown={(event) => handlePointerDown(event, triangle)}
-              >
-                <title>{triangle.label}</title>
-              </polygon>
-            ))}
-          </svg>
+          <Canvas triangles={diagram.triangles} selectedId={selectedId} onSelect={setSelectedId}
+            onCreate={addTriangle} onMove={updateTriangle} />
           <div className="canvas-footer">
-            <span>Перетаскивайте треугольники мышью · Вращение не предусмотрено</span>
+            <span>Тяните от точки, чтобы создать треугольник · За сторону между точками — чтобы переместить</span>
             <span>{diagram.triangles.length} элементов</span>
           </div>
         </div>
@@ -210,16 +91,6 @@ function App() {
                 Цвет
                 <input className="color-input" type="color" value={selected.color} onChange={(e) => updateTriangle(selected.id, { color: e.target.value })} />
               </label>
-              <label>
-                Размер стороны (узлы решётки)
-                <input
-                  type="number"
-                  min="1"
-                  max="100"
-                  value={selected.side}
-                  onChange={(e) => updateTriangle(selected.id, { side: Math.max(1, Math.min(100, Number(e.target.value) || 1)) })}
-                />
-              </label>
               <div className="coordinates">
                 <span>Координаты верхней вершины</span>
                 <strong>q = {selected.q}, r = {selected.r}</strong>
@@ -230,7 +101,7 @@ function App() {
               }}>Удалить элемент</button>
             </>
           ) : (
-            <p className="empty-state">Выберите треугольник на холсте или добавьте новый.</p>
+            <p className="empty-state">Наведите курсор на узел сетки. Зажмите левую кнопку мыши и потяните от точки. Отпустите, когда размер подойдёт.</p>
           )}
           <div className="legend">
             <div className="panel-heading">ЛЕГЕНДА</div>
