@@ -12,6 +12,9 @@ import { Updates } from './Updates';
 
 declare const __WINDOWS_INSTALLER__: string | null;
 const desktop = import.meta.env.MODE === 'desktop';
+const restored = desktop && window.kashinResume
+  ? parseDiagram(new TextDecoder().decode(Uint8Array.from(atob(window.kashinResume), c => c.charCodeAt(0))))
+  : null;
 const SCALE = 38;
 const OFFSET_X = 500;
 const OFFSET_Y = 90;
@@ -29,11 +32,11 @@ function toSvgPoint(q: number, r: number) {
 }
 
 function App() {
-  const [diagram, setDiagram] = useState<DiagramDocument>(createEmptyDiagram);
+  const [diagram, setDiagram] = useState<DiagramDocument>(restored?.data ?? createEmptyDiagram);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [status, setStatus] = useState('Новая диаграмма');
+  const [status, setStatus] = useState(restored ? 'Обновление завершено · диаграмма восстановлена, сохраните файл' : 'Новая диаграмма');
   const [savedId, setSavedId] = useState<string | null>(null);
-  const [title, setTitle] = useState('Новая диаграмма');
+  const [title, setTitle] = useState(restored?.title ?? 'Новая диаграмма');
   const dragRef = useRef<{ id: string; startX: number; startY: number; q: number; r: number } | null>(null);
 
   const selected = diagram.triangles.find((item) => item.id === selectedId) ?? null;
@@ -169,7 +172,7 @@ function App() {
           <button onClick={addTriangle}>＋ Треугольник</button>
           <button className="secondary" onClick={load}>{desktop ? 'Открыть файл' : 'Открыть по ID'}</button>
           <button className="primary" onClick={save}>{desktop ? 'Сохранить как…' : 'Сохранить'}</button>
-          {desktop && <Updates />}
+          {desktop && <Updates file={{ title, data: diagram }} />}
           {__WINDOWS_INSTALLER__ && (
             <a className="download" href={__WINDOWS_INSTALLER__} download title="Установщик для Windows x64 · MSI">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"

@@ -20,12 +20,20 @@ export function parseDiagram(text: string): DiagramFile {
   return file;
 }
 
-interface WebView extends EventTarget {
+export interface WebView extends EventTarget {
   postMessage(message: string): void;
 }
 
+declare global {
+  interface Window {
+    chrome: { webview: WebView };
+    kashinResume?: string;
+    kashinDemo?: string;
+  }
+}
+
 export function fileDialog(file?: DiagramFile): Promise<string | null> {
-  const { chrome } = window as unknown as { chrome: { webview: WebView } };
+  const { chrome } = window;
   return new Promise((resolve, reject) => {
     chrome.webview.addEventListener('message', event => {
       const result: string = (event as MessageEvent).data;
