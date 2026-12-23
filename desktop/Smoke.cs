@@ -8,6 +8,17 @@ using Microsoft.Web.WebView2.WinForms;
 class Smoke
 {
     static WebView2 web;
+    static async Task Mouse(string action, int x)
+    {
+        var point = await web.ExecuteScriptAsync(
+            "(() => {const p = new DOMPoint(" + x + ", 90 + 4 * 19 * Math.sqrt(3))" +
+            ".matrixTransform(document.querySelector('.canvas').getScreenCTM());" +
+            "return {x:p.x,y:p.y};})()");
+        var args = point.TrimEnd('}') + ",\"type\":\"" + action +
+            "\",\"button\":\"left\",\"buttons\":" + (action == "mouseReleased" ? 0 : 1) +
+            ",\"clickCount\":1}";
+        await web.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent", args);
+    }
     static async Task WaitFor(string expr)
     {
         for (int i=0; i<150; i++)
@@ -33,8 +44,12 @@ class Smoke
             try
             {
                 await WaitFor("!!document.querySelector('.updates .download')");
-                await web.ExecuteScriptAsync("document.querySelector('.toolbar button').click()");
-                await WaitFor("!!document.querySelector('.triangle')");
+                // Draw a four-step base to the right, starting at grid row four.
+                await Mouse("mousePressed", 500);
+                await Mouse("mouseMoved", 652);
+                await WaitFor("!!document.querySelector('.canvas polygon[stroke-dasharray]')");
+                await Mouse("mouseReleased", 652);
+                await WaitFor("document.querySelector('.triangle polygon')?.points[0].x === 576");
                 const string manifest = "fixture/Kashin-update.txt";
                 const string js = "fixture/editor.js";
                 const string retry = "document.querySelector('.update-dialog[open] .primary').click()";
