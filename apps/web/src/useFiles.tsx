@@ -1,19 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
 import { createEmptyDiagram, type DiagramDocument } from './domain/triangle';
-import { directWrite, native, readLocal, serverFile, writeLocal, type Target } from './localFile';
+import { directWrite, native, readLocal, serverFile, titleFromName, writeLocal, type Target } from './localFile';
 
 const desktop = import.meta.env.MODE === 'desktop';
 type Doc = { title: string; data: DiagramDocument };
 type Action = 'new' | 'open' | 'import' | 'close';
 type Props = {
   file: Doc;
+  setTitle: (value: string) => void;
   replace: (doc: Doc) => void;
   restored: boolean;
   status: string;
   setStatus: (value: string) => void;
 };
 
-export function useFiles({file, replace, restored, status, setStatus}: Props) {
+export function useFiles({file, setTitle, replace, restored, status, setStatus}: Props) {
   const [clean, setClean] = useState<Doc | null>(restored ? null : file);
   const dirty = file.data !== clean?.data || file.title !== clean?.title;
   const [target, setTarget] = useState<Target>();
@@ -72,17 +73,19 @@ export function useFiles({file, replace, restored, status, setStatus}: Props) {
     setMenu(false);
     setProblem('');
     try {
-      const result = await writeLocal(desktop, file, as ? undefined : target);
+      const result = await writeLocal(desktop, file, target, as, file.title !== clean?.title);
       if (!result) {
         setStatus('Загрузка запрошена · проверьте папку загрузок');
         setProblem('Проверьте загрузку файла перед продолжением.');
         return false;
       }
+      const saved = {...file, title: titleFromName(result.name)};
+      setTitle(saved.title);
       setTarget(result);
-      setClean(file);
+      setClean(saved);
       setStatus('Сохранено · ' + result.name);
-      if (as) resetCopy();
-      if (copy) duplicate(file);
+      if (as || (target && target.name !== result.name)) resetCopy();
+      if (copy) duplicate(saved);
       return true;
     } catch (e) { failure(e); return false; }
     finally { lock.current = false; setBusy(false); }

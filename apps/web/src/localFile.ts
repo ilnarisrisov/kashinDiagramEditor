@@ -103,27 +103,50 @@ export async function readLocal(desktop: boolean) {
   return {file: parseDiagram(await source.text()), target: {name: source.name, handle, modified: source.lastModified}};
 }
 
-export async function writeLocal(desktop: boolean, file: DiagramFile, current?: Target) {
-  const text = serialize(file);
+export function titleFromName(name: string) {
+  const title = name.replace(/\.json$/i, '');
+  if (!title.trim() || title === name) throw new Error('Укажите имя файла с расширением .json');
+  return title;
+}
+
+export async function writeLocal(desktop: boolean, file: DiagramFile, current: Target | undefined,
+  as: boolean, titleChanged: boolean) {
   const name = suggestedName(file.title);
+  const rename = !!current && !as && titleChanged && file.title !== titleFromName(current.name);
+  const quick = !!current && !as && !rename;
+  // Validate before a picker can create an empty file. Encode the final title after selection.
+  const text = serialize(file);
+  const encode = (chosen: string) => {
+    const title = titleFromName(chosen);
+    return title === file.title ? text : serialize({...file, title});
+  };
   if (desktop) {
-    const result = await native((current ? 'save' : 'save-as') + '\n' + name + '\n' + text);
-    return {name: result} as Target;
+    if (quick) {
+      const saved = await native('save\n' + current.name + '\n' + encode(current.name));
+      return {name: saved} as Target;
+    }
+    const chosen = await native((rename ? 'rename' : 'choose-save') + '\n' + name);
+    const saved = await native('commit-save\n' + encode(chosen));
+    return {name: saved} as Target;
   }
   if (!picker.showSaveFilePicker) {
     const a = document.createElement('a');
     a.download = name;
-    a.href = URL.createObjectURL(new Blob([text], {type:'application/json'}));
+    a.href = URL.createObjectURL(new Blob([encode(name)], {type:'application/json'}));
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 60000);
     return null;
   }
-  const handle = current?.handle ?? await picker.showSaveFilePicker({...options, suggestedName: name});
-  if (!/\.json$/i.test(handle.name)) throw new Error('Укажите расширение .json');
-  if (current?.handle && current.modified !== (await handle.getFile()).lastModified)
+  // An existing file handle only authorizes writing that file, not its siblings.
+  const handle = quick && current.handle ? current.handle : await picker.showSaveFilePicker({
+    ...options, suggestedName: name,
+    ...(current?.handle ? {startIn: current.handle, id: undefined} : {}),
+  });
+  const contents = encode(handle.name);
+  if (quick && current.handle && current.modified !== (await handle.getFile()).lastModified)
     throw new Error('Файл изменён извне. Используйте «Сохранить как…»');
   const writer = await handle.createWritable();
-  try { await writer.write(text); await writer.close(); }
+  try { await writer.write(contents); await writer.close(); }
   catch (e) { await writer.abort().catch(() => {}); throw e; }
   return {name: handle.name, handle, modified: (await handle.getFile()).lastModified};
 }

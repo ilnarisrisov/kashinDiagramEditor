@@ -64,7 +64,7 @@ function App() {
   };
 
   const files = useFiles({
-    file: { title, data: diagram }, restored: !!restored, status, setStatus,
+    file: { title, data: diagram }, restored: !!restored, status, setStatus, setTitle,
     replace: doc => {
       setTitle(doc.title);
       setDiagram(doc.data);
