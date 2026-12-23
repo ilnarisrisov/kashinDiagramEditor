@@ -12,7 +12,7 @@ const messages: Record<string, string> = {
   document: 'Не удалось подготовить диаграмму. Сохраните её в файл.',
 };
 
-export function Updates({ file }: { file: ReturnType<typeof parseDiagram> }) {
+export function Updates({ file, disabled }: { disabled: boolean; file: ReturnType<typeof parseDiagram> }) {
   const [version, setVersion] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [checking, setChecking] = useState(true);
@@ -82,7 +82,7 @@ export function Updates({ file }: { file: ReturnType<typeof parseDiagram> }) {
     <div className="updates" aria-live="polite">
       <span>{demo && 'DEV · '}Версия {current}</span>
       {version ? (
-        <button className="download" onClick={install} title="Скачать обновление и перезапустить редактор с текущей диаграммой">
+        <button className="download" disabled={disabled} onClick={install} title="Скачать обновление и перезапустить редактор с текущей диаграммой">
           ↑ Обновить до {version}
         </button>
       ) : (

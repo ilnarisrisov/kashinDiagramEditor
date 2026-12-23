@@ -59,3 +59,17 @@ button.secondary { background: #f8fafc; }
 .update-dialog progress { width: 100%; accent-color: #087c72; margin-top: 16px; }
 .update-dialog p { font-size: 14px; line-height: 1.5; color: #516278; }
 .update-dialog .toolbar { display: flex; justify-content: flex-end; gap: 8px; }
+.toolbar .split-save { display: flex; padding: 0; position: relative; }
+.split-save > button:first-child { border-radius: 7px 0 0 7px; }
+.split-save > button:nth-child(2) { border-radius: 0 7px 7px 0; border-left-color: #ffffff55; padding-inline: 12px; }
+.split-save > button:hover, .split-save > button[aria-expanded=true] { background: #193b66; }
+.file-menu { position: absolute; z-index: 4; top: calc(100% + 6px); right: 0; width: 310px; padding: 6px; border: 1px solid #dce2e9; background: white; border-radius: 10px; box-shadow: 0 8px 26px #162b4620; }
+.file-menu button, .file-menu label { width: 100%; display: flex; align-items: center; gap: 8px; padding: 10px; border: none; font-size: 13px; font-weight: 500; cursor: pointer; }
+.file-menu button:hover { background: #eef4fa; }
+.file-menu kbd { margin-left: auto; color: #64748b; font-size: 11px; }
+.file-menu label { border-top: 1px solid #e4e9ef; margin-top: 4px; }
+.file-menu p { font-size: 12px; line-height: 1.45; color: #536277; margin: 0 10px 10px; overflow-wrap: anywhere; }
+.file-menu input[readonly] { width: 100%; padding: 6px; font-size: 12px; }
+.status-dot.dirty { background: #cd7916; }
+.statusbar { flex-wrap: wrap; overflow-wrap: anywhere; }
+.update-dialog { overflow-wrap: anywhere; }

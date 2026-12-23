@@ -1,4 +1,4 @@
-﻿param([switch]$Smoke)
+﻿param([switch]$Smoke, [switch]$Files)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 $version = (Get-Content ../apps/web/package.json -Raw | ConvertFrom-Json).version
@@ -8,6 +8,19 @@ $dir = 'dist\demo-' + [guid]::NewGuid().ToString('N').Substring(0,8)
 New-Item -ItemType Directory "$dir/editor","$dir/fixture" | Out-Null
 Copy-Item "$src/*.dll","$src/LICENSE.txt" $dir
 Copy-Item "$src/index.html","$src/editor.css" "$dir/editor"
+if ($Files) {
+    Copy-Item "$src/Kashin.exe" $dir
+    Copy-Item "$src/editor.js" "$dir/editor"
+    Resolve-Path "$dir\Kashin.exe"
+    if ($Smoke) {
+        & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:exe /platform:x64 /codepage:65001 "/out:$dir\FileSmoke.exe" FileSmoke.cs
+        if ($LASTEXITCODE) { throw 'File smoke build failed' }
+        Set-Location $dir
+        & .\FileSmoke.exe
+        if ($LASTEXITCODE) { throw 'File smoke failed' }
+    }
+    return
+}
 Copy-Item "$src/Kashin.exe","$src/editor.js","$src/Kashin-update.txt" "$dir/fixture"
 $old = '0.4.99'
 (Get-Content "$src/editor.js" -Raw -Encoding UTF8).Replace('"'+$version+'"','"'+$old+'"') | Set-Content "$dir/editor/editor.js" -Encoding UTF8

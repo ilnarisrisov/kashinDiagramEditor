@@ -7,7 +7,8 @@ import {
   type Triangle,
 } from './domain/triangle';
 
-import { fileDialog, parseDiagram } from './localFile';
+import { parseDiagram } from './localFile';
+import { useFiles } from './useFiles';
 import { Updates } from './Updates';
 
 declare const __WINDOWS_INSTALLER__: string | null;
@@ -35,7 +36,6 @@ function App() {
   const [diagram, setDiagram] = useState<DiagramDocument>(restored?.data ?? createEmptyDiagram);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [status, setStatus] = useState(restored ? 'Обновление завершено · диаграмма восстановлена, сохраните файл' : 'Новая диаграмма');
-  const [savedId, setSavedId] = useState<string | null>(null);
   const [title, setTitle] = useState(restored?.title ?? 'Новая диаграмма');
   const dragRef = useRef<{ id: string; startX: number; startY: number; q: number; r: number } | null>(null);
 
@@ -52,7 +52,7 @@ function App() {
     };
     setDiagram((current) => ({ ...current, triangles: [...current.triangles, triangle] }));
     setSelectedId(triangle.id);
-    setStatus('Есть несохранённые изменения');
+    setStatus('Редактирование');
   };
 
   const updateTriangle = (id: string, patch: Partial<Triangle>) => {
@@ -60,66 +60,18 @@ function App() {
       ...current,
       triangles: current.triangles.map((item) => item.id === id ? { ...item, ...patch } : item),
     }));
-    setStatus('Есть несохранённые изменения');
+    setStatus('Редактирование');
   };
 
-  const save = async () => {
-    if (desktop) {
-      try {
-        const name = await fileDialog({ title, data: diagram });
-        if (name) setStatus(`Сохранено · ${name}`);
-      } catch (error) {
-        setStatus(`Не удалось сохранить файл · ${String(error)}`);
-      }
-      return;
-    }
-    setStatus('Сохранение…');
-    try {
-      const response = await fetch(savedId ? `/api/diagrams/${savedId}` : '/api/diagrams', {
-        method: savedId ? 'PATCH' : 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title, data: diagram }),
-      });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const result = await response.json();
-      setSavedId(result.id);
-      setStatus(`Сохранено · ${result.id}`);
-    } catch (error) {
-      setStatus(`Не удалось сохранить: ${error instanceof Error ? error.message : 'ошибка'}`);
-    }
-  };
-
-  const load = async () => {
-    if (desktop) {
-      try {
-        const text = await fileDialog();
-        if (text === null) return;
-        const file = parseDiagram(text);
-        setDiagram(file.data);
-        setTitle(file.title);
-        setSelectedId(null);
-        setStatus('Файл открыт');
-      } catch (error) {
-        setStatus(`Не удалось открыть файл · ${String(error)}`);
-      }
-      return;
-    }
-    const id = window.prompt('Введите ID сохранённой диаграммы', savedId ?? '');
-    if (!id) return;
-    setStatus('Загрузка…');
-    try {
-      const response = await fetch(`/api/diagrams/${id}`);
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const result = await response.json();
-      setTitle(result.title);
-      setDiagram(result.data as DiagramDocument);
-      setSavedId(result.id);
+  const files = useFiles({
+    file: { title, data: diagram }, restored: !!restored, status, setStatus,
+    replace: doc => {
+      setTitle(doc.title);
+      setDiagram(doc.data);
       setSelectedId(null);
-      setStatus(`Загружено · ${result.id}`);
-    } catch (error) {
-      setStatus(`Не удалось загрузить: ${error instanceof Error ? error.message : 'ошибка'}`);
-    }
-  };
+      dragRef.current = null;
+    },
+  });
 
   const handlePointerDown = (event: React.PointerEvent<SVGPolygonElement>, triangle: Triangle) => {
     event.stopPropagation();
@@ -166,13 +118,12 @@ function App() {
       <header className="topbar">
         <div>
           <div className="eyebrow">{import.meta.env.DEV ? 'DEV · ТЕСТОВАЯ БАЗА' : 'ПРОЕКТ · ДИАГРАММНАЯ ТЕХНИКА'}</div>
-          <input className="title-input" value={title} onChange={(e) => setTitle(e.target.value)} />
+          <input className="title-input" disabled={files.busy} value={title} onChange={(e) => setTitle(e.target.value)} />
         </div>
         <div className="toolbar">
-          <button onClick={addTriangle}>＋ Треугольник</button>
-          <button className="secondary" onClick={load}>{desktop ? 'Открыть файл' : 'Открыть по ID'}</button>
-          <button className="primary" onClick={save}>{desktop ? 'Сохранить как…' : 'Сохранить'}</button>
-          {desktop && <Updates file={{ title, data: diagram }} />}
+          <button disabled={files.busy} onClick={addTriangle}>＋ Треугольник</button>
+          {files.controls}
+          {desktop && <Updates disabled={files.busy} file={{ title, data: diagram }} />}
           {__WINDOWS_INSTALLER__ && (
             <a className="download" href={__WINDOWS_INSTALLER__} download title="Установщик для Windows x64 · MSI">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -185,7 +136,7 @@ function App() {
         </div>
       </header>
 
-      <section className="workspace">
+      <section className="workspace" ref={element => { if (element) element.inert = files.busy; }}>
         <div className="canvas-wrap">
           <div className="canvas-caption">ХОЛСТ · SVG · ТРЕУГОЛЬНАЯ РЕШЁТКА</div>
           <svg
@@ -293,11 +244,7 @@ function App() {
           </div>
         </aside>
       </section>
-      <footer className="statusbar">
-        <span className="status-dot" />
-        {status}
-        <span className="status-right">{desktop ? 'Автономный режим · файлы на компьютере' : import.meta.env.DEV ? 'DEV · данные только в тестовой базе' : 'Веб-версия · данные на сервере'}</span>
-      </footer>
+      <footer className="statusbar">{files.footer}</footer>
     </main>
   );
 }
