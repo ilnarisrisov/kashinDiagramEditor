@@ -162,7 +162,8 @@ class Editor : Form
 
     bool unsaved;
     bool allowExit;
-    string currentFile, pendingFile;
+    string currentFile, pendingFile, savePath;
+    bool createOnly;
     DateTime modified, pendingModified;
     const int MaxBytes = 16 * 1024 * 1024;
 #if TEST_BUILD
@@ -230,12 +231,12 @@ class Editor : Form
             throw new InvalidDataException("Выберите файл .json");
     }
 
-    void WriteDocument(string path, string text, bool quick)
+    void WriteDocument(string path, string text, bool quick, bool mustCreate = false)
     {
         CheckExtension(path);
         if (Encoding.UTF8.GetByteCount(text) > MaxBytes) throw new IOException("Размер файла превышает 16 МБ");
         var temp = Path.Combine(Path.GetDirectoryName(path), Guid.NewGuid().ToString("N") + ".tmp");
-        bool replace = File.Exists(path);
+        bool replace = !mustCreate && File.Exists(path);
         try
         {
             using (var output = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
@@ -289,19 +290,50 @@ class Editor : Form
                     return info.Name + "\n" + text;
                 }
             }
-            var parts = request.Split(new[] { '\n' }, 3);
-            if (parts.Length != 3 || (parts[0] != "save" && parts[0] != "save-as")) throw new InvalidDataException();
+            var parts = request.Split(new[] { '\n' }, 2);
+            if (parts.Length != 2) throw new InvalidDataException();
+            if (parts[0] == "commit-save" && savePath != null)
+            {
+                string chosen = savePath;
+                savePath = null;
+                WriteDocument(chosen, parts[1], false, createOnly);
+                return Path.GetFileName(chosen);
+            }
+            savePath = null;
             if (parts[0] == "save" && currentFile != null)
             {
-                WriteDocument(currentFile, parts[2], true);
+                var document = parts[1].Split(new[] { '\n' }, 2);
+                if (document.Length != 2 || document[0] != Path.GetFileName(currentFile))
+                    throw new IOException("Проверьте имя файла и используйте «Сохранить как…»");
+                WriteDocument(currentFile, document[1], true);
                 return Path.GetFileName(currentFile);
             }
-            using (var dialog = new SaveFileDialog { Filter = Filter, DefaultExt = "json", FileName = Path.GetFileName(parts[1]),
-                RestoreDirectory = true, InitialDirectory = PreviousFolder(), OverwritePrompt = true })
+            if (parts[0] != "rename" && parts[0] != "choose-save") throw new InvalidDataException();
+            string name = parts[1];
+            if (name != Path.GetFileName(name) || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+                throw new InvalidDataException("Недопустимое имя файла");
+            CheckExtension(name);
+            var saveFolder = PreviousFolder();
+            if (parts[0] == "rename" && currentFile != null)
+            {
+                saveFolder = Path.GetDirectoryName(currentFile);
+                var sibling = Path.Combine(saveFolder, name);
+                // Never replace a file that appears between the collision check and the move.
+                if (Directory.Exists(saveFolder) && !File.Exists(sibling) && !Directory.Exists(sibling))
+                {
+                    savePath = sibling;
+                    createOnly = true;
+                    return name;
+                }
+            }
+            using (var dialog = new SaveFileDialog { Filter = Filter, DefaultExt = "json", FileName = name,
+                RestoreDirectory = true, InitialDirectory = saveFolder, OverwritePrompt = true })
             {
                 if (dialog.ShowDialog(this) != DialogResult.OK) return "";
-                WriteDocument(dialog.FileName, parts[2], false);
-                return Path.GetFileName(dialog.FileName);
+                CheckExtension(dialog.FileName);
+                savePath = dialog.FileName;
+                createOnly = !File.Exists(savePath);
+                return Path.GetFileName(savePath);
             }
         }
         catch (Exception ex) { return "error:" + ex.Message; }
