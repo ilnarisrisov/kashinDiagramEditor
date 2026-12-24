@@ -58,6 +58,13 @@ class Smoke
                 await Mouse("mouseReleased", 690, 6);
                 await WaitFor("document.querySelectorAll('.triangle').length === 1 && document.querySelector('.triangle polygon').points[2].x === 690");
                 Console.WriteLine("Contour selection and resize OK");
+                await web.ExecuteScriptAsync("document.querySelector('.zoom-tools button:last-child').click()");
+                await WaitFor("document.querySelector('.zoom-value').textContent.trim() === '125%'");
+                await Mouse("mousePressed", 690, 6);
+                await Mouse("mouseMoved", 652, 4);
+                await Mouse("mouseReleased", 652, 4);
+                await WaitFor("document.querySelectorAll('.triangle').length === 1 && document.querySelector('.triangle polygon').points[2].x === 652");
+                Console.WriteLine("Zoom and resize OK");
                 const string manifest = "fixture/Kashin-update.txt";
                 const string js = "fixture/editor.js";
                 const string retry = "document.querySelector('.update-dialog[open] .primary').click()";

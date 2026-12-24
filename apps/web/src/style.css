@@ -34,7 +34,21 @@ button.secondary { background: #f8fafc; }
 .canvas-wrap { min-width: 0; background: #fff; border: 1px solid #e2e7ee; border-radius: 10px; padding: 14px; display: flex; flex-direction: column; }
 .canvas-caption { padding: 2px 2px 12px; }
 .canvas { width: 100%; height: min(72vh, 760px); min-height: 500px; border: 1px solid #edf0f4; border-radius: 6px; touch-action: none; cursor: crosshair; }
-.canvas { user-select: none; }
+.canvas { user-select: none; display: block; }
+.canvas polygon { vector-effect: non-scaling-stroke; }
+.canvas.hand, .canvas.hand * { cursor: grab !important; }
+.canvas.panning, .canvas.panning * { cursor: grabbing !important; }
+.view-tools { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.view-tools span { color: #657184; font-size: 12px; }
+.view-tools button { padding: 7px 11px; white-space: nowrap; }
+.view-tools button[aria-pressed=true] { background: #e5efff; border-color: #7096cf; color: #244e82; }
+.zoom-tools { display: flex; align-items: stretch; margin-left: auto; }
+.zoom-tools button { border-radius: 0; font-size: 16px; padding: 4px 10px; }
+.zoom-tools .zoom-value { font-size: 12px; min-width: 64px; font-variant-numeric: tabular-nums; border-inline: 0; }
+.zoom-tools button:first-child { border-radius: 7px 0 0 7px; }
+.zoom-tools button:last-child { border-radius: 0 7px 7px 0; }
+.zoom-tools button:disabled { color: #a4afbe; cursor: default; }
+@media (max-width: 1020px) { .view-tools span { display: none; } }
 .triangle { cursor: grab; stroke-linejoin: round; }
 .canvas.snapped .triangle { cursor: crosshair; }
 .triangle:active { cursor: grabbing; }
