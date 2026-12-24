@@ -4,7 +4,11 @@ import { latticeToSvg, triangleVertices, type Triangle } from './domain/triangle
 type Node = Pick<Triangle, 'q' | 'r'>;
 type Geometry = Node & Pick<Triangle, 'side'>;
 type Point = { x: number; y: number };
-type Gesture = { pointer: number; start: Point; node: Node; moving?: Triangle; fromRight?: boolean };
+type Gesture = { pointer: number; start: Point } & (
+  | { kind: 'create'; node: Node; contourId?: string; fromRight?: boolean }
+  | { kind: 'move'; triangle: Triangle }
+  | { kind: 'resize'; triangle: Triangle; vertex: number }
+);
 type CanvasEvent = PointerEvent<SVGSVGElement>;
 
 const step = 38;
@@ -41,7 +45,7 @@ function hit(p: Point) {
     Math.hypot(p.x - x, p.y - y) <= 10 ? node : null;
 }
 
-function shapeForDrag(gesture: Gesture, p: Point): Geometry | null {
+function shapeForDrag(gesture: Extract<Gesture, { kind: 'create' }>, p: Point): Geometry | null {
   const anchor = position(gesture.node);
   const dx = p.x - anchor.x;
   const dy = p.y - anchor.y;
@@ -57,18 +61,44 @@ function shapeForDrag(gesture: Gesture, p: Point): Geometry | null {
   return { q: gesture.fromRight ? q : q + side, r: r - side, side };
 }
 
+function preview(g: Gesture, p: Point): Geometry | null {
+  if (g.kind === 'create') return shapeForDrag(g, p);
+  const dx = p.x - g.start.x;
+  const dy = p.y - g.start.y;
+  const { q, r, side } = g.triangle;
+  if (g.kind === 'move') {
+    const delta = offset(dx, dy);
+    return { q: q + delta.q, r: r + delta.r, side };
+  }
+
+  // Нижние углы скользят вдоль сторон, верхний — по высоте.
+  const change = g.vertex === 0 ? -dy / row
+    : ((g.vertex === 1 ? -dx : dx) / 2 + dy * Math.sqrt(3) / 2) / step;
+  const next = Math.max(1, Math.min(100, side + Math.round(change)));
+  if (g.vertex !== 0) return { q, r, side: next };
+
+  // Сохраняем ряд основания. На нечётном шаге соседний ряд смещён на полшага.
+  const shift = Math.floor(next / 2) - Math.floor(side / 2);
+  return { q: q + shift, r: r + side - next, side: next };
+}
+
 interface Props {
   triangles: Triangle[];
   selectedId: string | null;
+  resizable: boolean;
   onSelect(id: string | null): void;
   onCreate(shape: Geometry): void;
-  onMove(id: string, node: Node): void;
+  onChange(id: string, shape: Geometry): void;
 }
 
-export function Canvas({ triangles, selectedId, onSelect, onCreate, onMove }: Props) {
+export function Canvas({ triangles, selectedId, resizable, onSelect, onCreate, onChange }: Props) {
   const drag = useRef<Gesture | null>(null);
   const [hover, setHover] = useState<Node | null>(null);
   const [draft, setDraft] = useState<Geometry | null>(null);
+  const selected = resizable ? triangles.find(t => t.id === selectedId) : undefined;
+  function vertexAt(node: Node | null) {
+    return selected && node ? triangleVertices(selected).findIndex(v => v.q === node.q && v.r === node.r) : -1;
+  }
 
   function cancel() {
     drag.current = null;
@@ -92,13 +122,21 @@ export function Canvas({ triangles, selectedId, onSelect, onCreate, onMove }: Pr
     if (event.button !== 0 || !event.isPrimary || drag.current) return;
     const start = localPoint(event);
     const node = hit(start);
-    const id = (event.target as SVGElement).dataset.id;
-    const moving = node ? undefined : triangles.find(t => t.id === id);
-    setHover(node);
-    if (!node) onSelect(moving?.id ?? null);
-    const anchor = node ?? moving;
-    if (!anchor) return;
-    drag.current = { pointer: event.pointerId, start, node: anchor, moving };
+    const { id } = (event.target as SVGElement).dataset;
+    const vertex = vertexAt(node);
+    const base = { pointer: event.pointerId, start };
+    setHover(null);
+    if (selected && vertex >= 0) {
+      drag.current = { ...base, kind: 'resize', triangle: selected, vertex };
+    } else if (node) {
+      setHover(node);
+      drag.current = { ...base, kind: 'create', node, contourId: id };
+    } else {
+      const triangle = triangles.find(t => t.id === id);
+      onSelect(triangle?.id ?? null);
+      if (!triangle) return;
+      drag.current = { ...base, kind: 'move', triangle };
+    }
     event.currentTarget.setPointerCapture(event.pointerId);
   }
 
@@ -107,29 +145,30 @@ export function Canvas({ triangles, selectedId, onSelect, onCreate, onMove }: Pr
     const p = localPoint(event);
     const g = drag.current;
     if (!g) {
-      if (!event.buttons) setHover(hit(p));
+      const node = hit(p);
+      if (!event.buttons) setHover(vertexAt(node) < 0 ? node : null);
       return;
     }
     if (g.pointer !== event.pointerId) return;
-    if (g.moving) {
-      const delta = offset(p.x - g.start.x, p.y - g.start.y);
-      onMove(g.moving.id, { q: g.node.q + delta.q, r: g.node.r + delta.r });
-    } else {
-      setDraft(shapeForDrag(g, p));
-    }
+    setDraft(preview(g, p));
   }
 
   function finish(event: CanvasEvent) {
     const g = drag.current;
     if (!g || g.pointer !== event.pointerId) return;
-    if (!g.moving) {
-      const shape = shapeForDrag(g, localPoint(event));
+    const shape = preview(g, localPoint(event));
+    if (g.kind === 'create') {
       if (shape) onCreate(shape);
+      else onSelect(g.contourId ?? null);
+    } else if (shape && (shape.q !== g.triangle.q || shape.r !== g.triangle.r || shape.side !== g.triangle.side)) {
+      onChange(g.triangle.id, shape);
     }
     cancel();
   }
 
   const marker = hover && position(hover);
+  const editing = drag.current && drag.current.kind !== 'create' ? drag.current.triangle : null;
+  const visible = (t: Triangle) => editing === t && draft ? draft : t;
   return (
     <svg className={hover ? 'canvas snapped' : 'canvas'} viewBox="0 0 1000 700"
       onPointerDown={start} onPointerMove={move} onPointerUp={finish}
@@ -149,17 +188,25 @@ export function Canvas({ triangles, selectedId, onSelect, onCreate, onMove }: Pr
       {triangles.map(t => (
         <g key={t.id} className="triangle" fill="none">
           <title>{t.label}</title>
-          <polygon points={points(t)} stroke={t.color} strokeWidth={selectedId === t.id ? 3.5 : 2.2}
+          <polygon points={points(visible(t))} stroke={t.color} strokeWidth={selectedId === t.id ? 3.5 : 2.2}
             pointerEvents="none" />
-          <polygon data-id={t.id} points={points(t)} stroke="transparent" strokeWidth="10" />
+          <polygon data-id={t.id} points={points(visible(t))} stroke="transparent" strokeWidth="10" />
         </g>
       ))}
-      {draft && <polygon points={points(draft)} pointerEvents="none" stroke="#315f9d"
+      {draft && !editing && <polygon points={points(draft)} pointerEvents="none" stroke="#315f9d"
         fill="#315f9d" fillOpacity=".08" strokeWidth="2.5" strokeDasharray="7 4" />}
       {marker && <g pointerEvents="none" transform={`translate(${marker.x} ${marker.y})`}>
         <circle r="10" fill="#397bce" opacity=".16" />
         <circle r="4.5" fill="#315f9d" stroke="white" strokeWidth="1.5" />
       </g>}
+      {selected && triangleVertices(visible(selected)).map((node, i) => {
+        const { x, y } = position(node);
+        return <circle key={i} data-vertex={i} cx={x} cy={y} r="7"
+          fill="white" stroke={selected.color} strokeWidth="3"
+          style={{ cursor: ['ns-resize', 'nesw-resize', 'nwse-resize'][i] }}>
+          <title>Потяните, чтобы изменить размер</title>
+        </circle>;
+      })}
     </svg>
   );
 }

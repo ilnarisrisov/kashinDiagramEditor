@@ -8,10 +8,10 @@ using Microsoft.Web.WebView2.WinForms;
 class Smoke
 {
     static WebView2 web;
-    static async Task Mouse(string action, int x)
+    static async Task Mouse(string action, int x, int row = 4)
     {
         var point = await web.ExecuteScriptAsync(
-            "(() => {const p = new DOMPoint(" + x + ", 90 + 4 * 19 * Math.sqrt(3))" +
+            "(() => {const p = new DOMPoint(" + x + ", 90 + " + row + " * 19 * Math.sqrt(3))" +
             ".matrixTransform(document.querySelector('.canvas').getScreenCTM());" +
             "return {x:p.x,y:p.y};})()");
         var args = point.TrimEnd('}') + ",\"type\":\"" + action +
@@ -50,6 +50,14 @@ class Smoke
                 await WaitFor("!!document.querySelector('.canvas polygon[stroke-dasharray]')");
                 await Mouse("mouseReleased", 652);
                 await WaitFor("document.querySelector('.triangle polygon')?.points[0].x === 576");
+                await Mouse("mousePressed", 519);
+                await Mouse("mouseReleased", 519);
+                await WaitFor("document.querySelectorAll('[data-vertex]').length === 3");
+                await Mouse("mousePressed", 652);
+                await Mouse("mouseMoved", 690, 6);
+                await Mouse("mouseReleased", 690, 6);
+                await WaitFor("document.querySelectorAll('.triangle').length === 1 && document.querySelector('.triangle polygon').points[2].x === 690");
+                Console.WriteLine("Contour selection and resize OK");
                 const string manifest = "fixture/Kashin-update.txt";
                 const string js = "fixture/editor.js";
                 const string retry = "document.querySelector('.update-dialog[open] .primary').click()";
