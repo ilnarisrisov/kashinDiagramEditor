@@ -12,6 +12,7 @@ const restored = desktop && window.kashinResume
   : null;
 function App() {
   const [diagram, setDiagram] = useState<DiagramDocument>(restored?.data ?? createEmptyDiagram);
+  const [documentKey, setDocumentKey] = useState(0);
   const [selection, setSelection] = useState<{ id: string | null; contour: boolean }>({ id: null, contour: false });
   const selectedId = selection.id;
   const setSelectedId = (id: string | null) => setSelection({ id, contour: false });
@@ -44,6 +45,7 @@ function App() {
     replace: doc => {
       setTitle(doc.title);
       setDiagram(doc.data);
+      setDocumentKey(key => key + 1);
       setSelectedId(null);
     },
   });
@@ -72,8 +74,7 @@ function App() {
 
       <section className="workspace" ref={element => { if (element) element.inert = files.busy; }}>
         <div className="canvas-wrap">
-          <div className="canvas-caption">ХОЛСТ · SVG · ТРЕУГОЛЬНАЯ РЕШЁТКА</div>
-          <Canvas triangles={diagram.triangles} selectedId={selectedId} resizable={selection.contour}
+          <Canvas key={documentKey} triangles={diagram.triangles} selectedId={selectedId} resizable={selection.contour}
             onSelect={id => setSelection({ id, contour: id !== null })}
             onCreate={addTriangle} onChange={updateTriangle} />
           <div className="canvas-footer">
