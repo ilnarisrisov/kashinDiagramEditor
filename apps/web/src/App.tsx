@@ -12,7 +12,9 @@ const restored = desktop && window.kashinResume
   : null;
 function App() {
   const [diagram, setDiagram] = useState<DiagramDocument>(restored?.data ?? createEmptyDiagram);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selection, setSelection] = useState<{ id: string | null; contour: boolean }>({ id: null, contour: false });
+  const selectedId = selection.id;
+  const setSelectedId = (id: string | null) => setSelection({ id, contour: false });
   const [status, setStatus] = useState(restored ? 'Обновление завершено · диаграмма восстановлена, сохраните файл' : 'Новая диаграмма');
   const [title, setTitle] = useState(restored?.title ?? 'Новая диаграмма');
   const selected = diagram.triangles.find((item) => item.id === selectedId) ?? null;
@@ -71,10 +73,13 @@ function App() {
       <section className="workspace" ref={element => { if (element) element.inert = files.busy; }}>
         <div className="canvas-wrap">
           <div className="canvas-caption">ХОЛСТ · SVG · ТРЕУГОЛЬНАЯ РЕШЁТКА</div>
-          <Canvas triangles={diagram.triangles} selectedId={selectedId} onSelect={setSelectedId}
-            onCreate={addTriangle} onMove={updateTriangle} />
+          <Canvas triangles={diagram.triangles} selectedId={selectedId} resizable={selection.contour}
+            onSelect={id => setSelection({ id, contour: id !== null })}
+            onCreate={addTriangle} onChange={updateTriangle} />
           <div className="canvas-footer">
-            <span>Тяните от точки, чтобы создать треугольник · За сторону между точками — чтобы переместить</span>
+            <span>{selection.contour
+              ? 'Тяните за вершину для изменения размера · Esc отменяет жест · Щелчок по фону снимает выделение'
+              : 'Тяните от узла для создания · Нажмите на сторону для изменения размера · Тяните за сторону для переноса'}</span>
             <span>{diagram.triangles.length} элементов</span>
           </div>
         </div>
