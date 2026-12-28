@@ -8,14 +8,14 @@ using Microsoft.Web.WebView2.WinForms;
 class Smoke
 {
     static WebView2 web;
-    static async Task Mouse(string action, int x, int row = 4)
+    static async Task Mouse(string action, int x, int row = 4, bool right = false)
     {
         var point = await web.ExecuteScriptAsync(
             "(() => {const p = new DOMPoint(" + x + ", 90 + " + row + " * 19 * Math.sqrt(3))" +
-            ".matrixTransform(document.querySelector('.canvas').getScreenCTM());" +
+            ".matrixTransform(" + (right ? "window.panStart" : "document.querySelector('.canvas').getScreenCTM()") + ");" +
             "return {x:p.x,y:p.y};})()");
         var args = point.TrimEnd('}') + ",\"type\":\"" + action +
-            "\",\"button\":\"left\",\"buttons\":" + (action == "mouseReleased" ? 0 : 1) +
+            "\",\"button\":\"" + (right ? "right" : "left") + "\",\"buttons\":" + (action == "mouseReleased" ? 0 : right ? 2 : 1) +
             ",\"clickCount\":1}";
         await web.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent", args);
     }
@@ -65,6 +65,14 @@ class Smoke
                 await Mouse("mouseReleased", 652, 4);
                 await WaitFor("document.querySelectorAll('.triangle').length === 1 && document.querySelector('.triangle polygon').points[2].x === 652");
                 Console.WriteLine("Zoom and resize OK");
+                // Keep screen coordinates relative to the original view while it pans.
+                await web.ExecuteScriptAsync("window.panStart = document.querySelector('.canvas').getScreenCTM()");
+                await Mouse("mousePressed", 652, 4, true);
+                await Mouse("mouseMoved", 728, 4, true);
+                await WaitFor("Math.abs(document.querySelector('.canvas').getScreenCTM().e - window.panStart.e - 95) < 2");
+                await Mouse("mouseReleased", 728, 4, true);
+                await WaitFor("!document.querySelector('.canvas.panning') && document.querySelectorAll('[data-vertex]').length === 3 && document.querySelectorAll('.triangle').length === 1 && document.querySelector('.triangle polygon').points[2].x === 652");
+                Console.WriteLine("Right-button pan over selected vertex OK");
                 const string manifest = "fixture/Kashin-update.txt";
                 const string js = "fixture/editor.js";
                 const string retry = "document.querySelector('.update-dialog[open] .primary').click()";
