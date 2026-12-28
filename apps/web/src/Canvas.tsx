@@ -154,14 +154,14 @@ export function Canvas({ triangles, selectedId, resizable, onSelect, onCreate, o
   }, []);
 
   function start(event: CanvasEvent) {
-    if (![0, 1].includes(event.button) || !event.isPrimary || drag.current || pan.current) return;
+    if (![0, 1, 2].includes(event.button) || !event.isPrimary || drag.current || pan.current) return;
     const start = localPoint(event);
     const node = hit(start, camera.zoom);
     const { id } = (event.target as SVGElement).dataset;
     const vertex = vertexAt(node);
     const base = { pointer: event.pointerId, start };
     setHover(null);
-    const explicitPan = event.button === 1 || hand || space;
+    const explicitPan = event.button === 1 || event.button === 2 || hand || space;
     if (explicitPan || (!node && !id)) {
       event.preventDefault();
       pan.current = { pointer: event.pointerId, camera, clear: !explicitPan,
@@ -253,7 +253,7 @@ export function Canvas({ triangles, selectedId, resizable, onSelect, onCreate, o
       }}>
       <button aria-pressed={hand} onClick={() => { setHand(!hand); setHover(null); }}
         title="Перемещать холст даже поверх фигур">Рука</button>
-      <span>Колесо — масштаб · Пробел + мышь — сдвиг</span>
+      <span>Колесо — масштаб · Правая кнопка — сдвиг</span>
       <div className="zoom-tools">
         <button aria-label="Отдалить" disabled={zoom <= 0.1} onClick={() => changeView(zoomAt(camera, zoom / 1.25))}>−</button>
         <button className="zoom-value" title="Вернуть 100%" onClick={() => changeView(zoomAt(camera, 1))}>
@@ -266,6 +266,7 @@ export function Canvas({ triangles, selectedId, resizable, onSelect, onCreate, o
     <svg ref={svg} tabIndex={-1} className={`canvas ${panning ? 'panning' : hand || space ? 'hand' : hover ? 'snapped' : ''}`}
       viewBox={`${x} ${y} ${w} ${h}`}
       onPointerDown={start} onPointerMove={move} onPointerUp={finish}
+      onContextMenu={event => event.preventDefault()}
       onPointerLeave={() => { if (!drag.current) setHover(null); }}
       onPointerCancel={interrupted} onLostPointerCapture={interrupted}
       role="img" aria-label="Холст диаграммы">
