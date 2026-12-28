@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { createEmptyDiagram, type DiagramDocument, type Triangle } from './domain/triangle';
 import { Canvas } from './Canvas';
 import { parseDiagram } from './localFile';
@@ -13,7 +13,13 @@ const restored = desktop && window.kashinResume
 function App() {
   const [diagram, setDiagram] = useState<DiagramDocument>(restored?.data ?? createEmptyDiagram);
   const [documentKey, setDocumentKey] = useState(0);
-  const [selection, setSelection] = useState<{ id: string | null; contour: boolean }>({ id: null, contour: false });
+  const [selection, setSelection] = useState<{ id: string | null; contour: boolean; focusName?: boolean }>({ id: null, contour: false });
+  const nameInput = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => {
+    if (!selection.focusName) return;
+    nameInput.current?.focus({ preventScroll: true });
+    nameInput.current?.select();
+  }, [selection]);
   const selectedId = selection.id;
   const setSelectedId = (id: string | null) => setSelection({ id, contour: false });
   const [status, setStatus] = useState(restored ? 'Обновление завершено · диаграмма восстановлена, сохраните файл' : 'Новая диаграмма');
@@ -28,7 +34,7 @@ function App() {
       label: `Элемент ${diagram.triangles.length + 1}`,
     };
     setDiagram((current) => ({ ...current, triangles: [...current.triangles, triangle] }));
-    setSelectedId(triangle.id);
+    setSelection({ id: triangle.id, contour: false, focusName: true });
     setStatus('Редактирование');
   };
 
@@ -91,7 +97,11 @@ function App() {
             <>
               <label>
                 Название
-                <input value={selected.label} onChange={(e) => updateTriangle(selected.id, { label: e.target.value })} />
+                <input ref={nameInput} className="triangle-name" value={selected.label}
+                  onChange={e => updateTriangle(selected.id, { label: e.target.value })}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur();
+                  }} />
               </label>
               <label>
                 Цвет
