@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { createEmptyDiagram, type DiagramDocument, type Triangle } from './domain/triangle';
 import { Canvas } from './Canvas';
+import { History } from './History';
 import { parseDiagram } from './localFile';
 import { useFiles } from './useFiles';
 import { Updates } from './Updates';
@@ -131,7 +132,7 @@ function App() {
           </div>
         </aside>
       </section>
-      <footer className="statusbar">{files.footer}</footer>
+      <footer className="statusbar"><History disabled={files.busy} />{files.footer}</footer>
     </main>
   );
 }

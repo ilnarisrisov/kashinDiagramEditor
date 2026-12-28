@@ -44,6 +44,11 @@ class Smoke
             try
             {
                 await WaitFor("!!document.querySelector('.updates .download')");
+                await web.ExecuteScriptAsync("document.querySelector('.history-trigger').click()");
+                await WaitFor("!!document.querySelector('.history[open] article time') && document.querySelectorAll('.history nav button').length > 1");
+                await web.ExecuteScriptAsync("document.querySelector('.history header button').click()");
+                await WaitFor("!document.querySelector('.history[open]')");
+                Console.WriteLine("Bundled release history OK");
                 // Draw a four-step base to the right, starting at grid row four.
                 await Mouse("mousePressed", 500);
                 await Mouse("mouseMoved", 652);

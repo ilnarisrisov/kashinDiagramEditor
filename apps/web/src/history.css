@@ -1,0 +1,36 @@
+.app-shell .statusbar { position: sticky; bottom: 0; z-index: 2; padding-block: 7px; }
+.history-trigger {
+  display: inline-flex; align-items: center; gap: 7px; margin-right: 8px;
+  padding: 6px 9px; font-size: 12px; color: #244e82; background: #f5f8fd;
+}
+.history-trigger:hover { background: #eaf1fb; }
+.history-trigger span { font-size: 11px; font-weight: 500; color: #4d6382; }
+.history {
+  width: min(790px, 94vw); height: min(550px, 86vh); padding: 0; border: 0;
+  border-radius: 14px; color: #202f46; box-shadow: 0 24px 80px #0c23463d;
+}
+.history[open] { display: flex; flex-direction: column; }
+.history::backdrop { background: #132c4b70; }
+.history header { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px 16px 24px; border-bottom: 1px solid #e1e7ef; }
+.history h2 { margin: 0; font-size: 19px; }
+.history header button { display: grid; padding: 7px; border: none; color: #56657a; }
+.history header button:hover { background: #edf2f9; }
+.history-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 186px 1fr; }
+.history nav, .history article { overflow: auto; overscroll-behavior: contain; }
+.history nav { padding: 10px; background: #f6f8fb; border-right: 1px solid #e1e7ef; }
+.history nav button {
+  display: grid; grid-template-columns: 1fr auto; gap: 3px; align-items: center;
+  width: 100%; margin-bottom: 3px; padding: 10px 12px;
+  border: none; background: transparent; text-align: left; font-size: 14px;
+}
+.history nav button:hover { background: #eaf0f7; }
+.history nav button[aria-current] { background: #dfeafb; color: #1c4e8e; }
+.history nav span { font-size: 10px; color: #1a548d; }
+.history nav time { grid-column: 1 / -1; font-size: 12px; color: #55677e; font-weight: 400; }
+.history article { padding: 26px 30px; }
+.history-meta { display: flex; align-items: center; gap: 12px; font-size: 13px; color: #64748b; }
+.history-meta strong { color: #24568f; background: #edf4ff; border-radius: 6px; padding: 5px 9px; }
+.history h3 { margin: 19px 0 14px; font-size: 20px; line-height: 1.3; }
+.history p { margin: 12px 0; color: #3d5069; font-size: 14px; line-height: 1.55; }
+.history-item { position: relative; padding-left: 17px; }
+.history-item::before { content: ''; position: absolute; left: 0; top: .6em; width: 5px; height: 5px; border-radius: 50%; background: #527bb1; }
