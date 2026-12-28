@@ -50,6 +50,8 @@ class Smoke
                 await WaitFor("!!document.querySelector('.canvas polygon[stroke-dasharray]')");
                 await Mouse("mouseReleased", 652);
                 await WaitFor("document.querySelector('.triangle polygon')?.points[0].x === 576");
+                await WaitFor("(() => {const field = document.querySelector('.triangle-name'); return !!field && document.activeElement === field && field.value.length > 0 && field.selectionStart === 0 && field.selectionEnd === field.value.length;})()");
+                Console.WriteLine("New triangle name focused and selected OK");
                 await Mouse("mousePressed", 519);
                 await Mouse("mouseReleased", 519);
                 await WaitFor("document.querySelectorAll('[data-vertex]').length === 3");
