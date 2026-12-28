@@ -4,6 +4,7 @@ COPY package.json package-lock.json ./
 COPY apps/api/package.json ./apps/api/package.json
 COPY apps/web/package.json ./apps/web/package.json
 RUN npm ci
+COPY CHANGELOG.md ./
 COPY apps/web ./apps/web
 WORKDIR /workspace/apps/web
 EXPOSE 5173

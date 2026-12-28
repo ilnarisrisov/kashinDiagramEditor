@@ -58,6 +58,7 @@ services:
       CHOKIDAR_INTERVAL: "500"
     volumes:
       - ./apps/web/src:/workspace/apps/web/src:ro
+      - ./CHANGELOG.md:/workspace/CHANGELOG.md:ro
       - ./apps/web/index.html:/workspace/apps/web/index.html:ro
     ports:
       - "127.0.0.1:5173:5173"
